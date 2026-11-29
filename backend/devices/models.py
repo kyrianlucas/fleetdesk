@@ -1,0 +1,141 @@
+"""
+Devices and their health reports.
+
+How a computer joins FleetDesk:
+  1. An admin creates an EnrollmentToken (e.g. "Library laptops, valid 7 days").
+  2. The agent on a new computer sends that token ONCE to /api/agent/enroll/.
+  3. The server creates a Device and returns a brand-new, unique device key.
+  4. From then on the agent proves who it is with that device key on every check-in.
+
+If one device is stolen, an admin revokes just that device's key.
+Every other device keeps working.
+"""
+import uuid
+from datetime import timedelta
+
+from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.utils import timezone
+
+from .keys import DEVICE_PREFIX, ENROLLMENT_PREFIX, display_prefix, generate_key, hash_key
+
+PERCENT = [MinValueValidator(0), MaxValueValidator(100)]
+
+
+class EnrollmentToken(models.Model):
+    name = models.CharField(max_length=100, help_text="What it's for, e.g. 'Library laptops'")
+    token_hash = models.CharField(max_length=64, unique=True, editable=False)
+    token_prefix = models.CharField(max_length=16, editable=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    max_uses = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Leave empty for unlimited devices"
+    )
+    use_count = models.PositiveIntegerField(default=0)
+    revoked = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.name} ({self.token_prefix}…)"
+
+    @classmethod
+    def create_token(cls, *, name, created_by=None, expires_in=timedelta(days=7), max_uses=None):
+        """Create a token. Returns (token, raw_token). The raw value is only available NOW."""
+        raw = generate_key(ENROLLMENT_PREFIX)
+        token = cls.objects.create(
+            name=name,
+            token_hash=hash_key(raw),
+            token_prefix=display_prefix(raw),
+            created_by=created_by,
+            expires_at=timezone.now() + expires_in,
+            max_uses=max_uses,
+        )
+        return token, raw
+
+    @property
+    def is_usable(self) -> bool:
+        if self.revoked or timezone.now() >= self.expires_at:
+            return False
+        return self.max_uses is None or self.use_count < self.max_uses
+
+
+class Device(models.Model):
+    class Platform(models.TextChoices):
+        WINDOWS = "windows", "Windows"
+        MACOS = "macos", "macOS"
+        LINUX = "linux", "Linux"
+
+    # A random UUID instead of 1, 2, 3...: device URLs (and QR codes later) can't be guessed.
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    hostname = models.CharField(max_length=255)
+    platform = models.CharField(max_length=20, choices=Platform.choices)
+    os_version = models.CharField(max_length=255, blank=True)
+    agent_version = models.CharField(max_length=50, blank=True)
+
+    key_hash = models.CharField(max_length=64, unique=True, editable=False)
+    key_prefix = models.CharField(max_length=16, editable=False)
+    is_active = models.BooleanField(default=True, help_text="Untick to revoke the device's key")
+
+    enrolled_via = models.ForeignKey(
+        EnrollmentToken, on_delete=models.SET_NULL, null=True, blank=True, related_name="devices"
+    )
+    enrolled_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+    # Shortcut to the newest report, so the dashboard doesn't have to search for it.
+    latest_snapshot = models.ForeignKey(
+        "HealthSnapshot", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["hostname"]
+
+    def __str__(self):
+        return self.hostname
+
+    @classmethod
+    def create_with_key(cls, **fields):
+        """Create a device. Returns (device, raw_device_key). The raw key is only available NOW."""
+        raw = generate_key(DEVICE_PREFIX)
+        device = cls.objects.create(
+            key_hash=hash_key(raw), key_prefix=display_prefix(raw), **fields
+        )
+        return device, raw
+
+    def record_checkin(self, snapshot: "HealthSnapshot"):
+        self.last_seen_at = timezone.now()
+        self.latest_snapshot = snapshot
+        update = ["last_seen_at", "latest_snapshot"]
+        if snapshot.os_version:
+            self.os_version = snapshot.os_version
+            update.append("os_version")
+        self.save(update_fields=update)
+
+
+class HealthSnapshot(models.Model):
+    """One health report from an agent (sent every 30 seconds)."""
+
+    device = models.ForeignKey(Device, on_delete=models.CASCADE, related_name="snapshots")
+    collected_at = models.DateTimeField(default=timezone.now, help_text="When the agent measured")
+    received_at = models.DateTimeField(auto_now_add=True, help_text="When the server got it")
+
+    cpu_percent = models.FloatField(validators=PERCENT)
+    ram_percent = models.FloatField(validators=PERCENT)
+    ram_total_bytes = models.BigIntegerField(validators=[MinValueValidator(0)])
+    disk_percent = models.FloatField(validators=PERCENT)
+    disk_total_bytes = models.BigIntegerField(validators=[MinValueValidator(0)])
+    uptime_seconds = models.BigIntegerField(validators=[MinValueValidator(0)])
+    os_version = models.CharField(max_length=255, blank=True)
+    logged_in_user = models.CharField(max_length=150, blank=True)
+
+    class Meta:
+        ordering = ["-collected_at"]
+        indexes = [models.Index(fields=["device", "-collected_at"])]
+
+    def __str__(self):
+        return f"{self.device} @ {self.collected_at:%Y-%m-%d %H:%M:%S}"

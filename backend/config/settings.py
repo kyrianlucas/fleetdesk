@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "channels",
     "core",
     "accounts",
+    "devices",
 ]
 
 # Use our own User model (with a `role` field) instead of Django's default.
@@ -105,8 +106,16 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {
         "login": env("LOGIN_RATE_LIMIT", default="10/minute"),
+        # Per IP: enrollment is rare, so a low limit makes token guessing pointless.
+        "agent_enroll": env("AGENT_ENROLL_RATE_LIMIT", default="30/minute"),
+        # Per device: normal is 2/minute (every 30s); this leaves room for retries.
+        "agent_checkin": env("AGENT_CHECKIN_RATE_LIMIT", default="10/minute"),
     },
 }
+
+# --- Agents -------------------------------------------------------------
+# Sent to agents so the server can change how often they report.
+AGENT_CHECKIN_INTERVAL_SECONDS = env.int("AGENT_CHECKIN_INTERVAL_SECONDS", default=30)
 
 # --- JWT login tokens ---------------------------------------------------
 SIMPLE_JWT = {
