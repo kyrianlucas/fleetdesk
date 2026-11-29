@@ -5,6 +5,7 @@ Every secret or environment-specific value is read from environment variables
 (loaded from the `.env` file at the repo root when it exists). Nothing secret
 is written in this file.
 """
+from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
@@ -34,7 +35,11 @@ INSTALLED_APPS = [
     "rest_framework",
     "channels",
     "core",
+    "accounts",
 ]
+
+# Use our own User model (with a `role` field) instead of Django's default.
+AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -91,6 +96,26 @@ REST_FRAMEWORK = {
     # Secure by default: every endpoint needs a logged-in user unless the
     # view explicitly says otherwise (like the health check).
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        # The Vue app sends "Authorization: Bearer <token>".
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        # Lets you click around the browsable API after logging into /admin/.
+        "rest_framework.authentication.SessionAuthentication",
+    ],
+    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
+    "DEFAULT_THROTTLE_RATES": {
+        "login": env("LOGIN_RATE_LIMIT", default="10/minute"),
+    },
+}
+
+# --- JWT login tokens ---------------------------------------------------
+SIMPLE_JWT = {
+    # Short-lived access token: if it leaks, it stops working quickly.
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    # Longer refresh token, used to get a new access token without re-typing the password.
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    "ROTATE_REFRESH_TOKENS": True,
+    "UPDATE_LAST_LOGIN": True,
 }
 
 # --- Passwords ----------------------------------------------------------
