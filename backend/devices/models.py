@@ -18,6 +18,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
+from . import health
 from .keys import DEVICE_PREFIX, ENROLLMENT_PREFIX, display_prefix, generate_key, hash_key
 
 PERCENT = [MinValueValidator(0), MaxValueValidator(100)]
@@ -71,6 +72,11 @@ class Device(models.Model):
         MACOS = "macos", "macOS"
         LINUX = "linux", "Linux"
 
+    class Status(models.TextChoices):
+        GREEN = health.GREEN, "Healthy"
+        YELLOW = health.YELLOW, "Warning"
+        RED = health.RED, "Critical / offline"
+
     # A random UUID instead of 1, 2, 3...: device URLs (and QR codes later) can't be guessed.
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     hostname = models.CharField(max_length=255)
@@ -92,6 +98,14 @@ class Device(models.Model):
         "HealthSnapshot", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
 
+    # Saved (not just calculated on the fly) so we can filter and count by colour,
+    # and spot the moment a device CHANGES colour (Phase 6 auto-tickets use that).
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.RED, db_index=True
+    )
+    status_reasons = models.JSONField(default=list, blank=True)
+    status_changed_at = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         ordering = ["hostname"]
 
@@ -108,13 +122,39 @@ class Device(models.Model):
         return device, raw
 
     def record_checkin(self, snapshot: "HealthSnapshot"):
-        self.last_seen_at = timezone.now()
+        now = timezone.now()
+        self.last_seen_at = now
         self.latest_snapshot = snapshot
         update = ["last_seen_at", "latest_snapshot"]
         if snapshot.os_version:
             self.os_version = snapshot.os_version
             update.append("os_version")
+        self._apply_status(now, update)
         self.save(update_fields=update)
+
+    def refresh_status(self, now=None) -> bool:
+        """Re-check the colour (e.g. to notice it went offline). True if anything changed."""
+        update = []
+        if self._apply_status(now or timezone.now(), update):
+            self.save(update_fields=update)
+            return True
+        return False
+
+    def _apply_status(self, now, update_fields: list) -> bool:
+        status, reasons = health.evaluate(
+            last_seen_at=self.last_seen_at, snapshot=self.latest_snapshot, now=now
+        )
+        changed = False
+        if status != self.status:
+            self.status = status
+            self.status_changed_at = now
+            update_fields += ["status", "status_changed_at"]
+            changed = True
+        if reasons != self.status_reasons:
+            self.status_reasons = reasons
+            update_fields.append("status_reasons")
+            changed = True
+        return changed
 
 
 class HealthSnapshot(models.Model):

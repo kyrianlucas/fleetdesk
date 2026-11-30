@@ -44,5 +44,25 @@ services:
       redis:
         condition: service_healthy
 
+  # Runs background jobs (like noticing offline devices) every minute.
+  # Same code and image as the backend, just a different command.
+  scheduler:
+    build: ./backend
+    command: python manage.py run_scheduler
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./backend:/app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_started  # backend runs the database migrations
+
 volumes:
   postgres_data:

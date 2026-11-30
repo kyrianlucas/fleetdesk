@@ -117,6 +117,23 @@ REST_FRAMEWORK = {
 # Sent to agents so the server can change how often they report.
 AGENT_CHECKIN_INTERVAL_SECONDS = env.int("AGENT_CHECKIN_INTERVAL_SECONDS", default=30)
 
+# --- Device health (green / yellow / red) -------------------------------
+# Percentages: a device turns yellow/red when a value is AT or ABOVE the number.
+HEALTH_THRESHOLDS = {
+    "cpu_warn": env.float("HEALTH_CPU_WARN", default=85),
+    "ram_warn": env.float("HEALTH_RAM_WARN", default=90),
+    "disk_warn": env.float("HEALTH_DISK_WARN", default=80),
+    "disk_critical": env.float("HEALTH_DISK_CRITICAL", default=90),
+    # Red if no check-in for this long (4 missed check-ins at 30s each).
+    "offline_after_seconds": env.int("HEALTH_OFFLINE_AFTER_SECONDS", default=120),
+}
+
+# How often the scheduler looks for devices that went silent.
+SCHEDULER_INTERVAL_SECONDS = env.int("SCHEDULER_INTERVAL_SECONDS", default=60)
+
+# A dashboard WebSocket must log in within this many seconds or it's closed.
+DASHBOARD_WS_AUTH_TIMEOUT_SECONDS = env.float("DASHBOARD_WS_AUTH_TIMEOUT_SECONDS", default=5)
+
 # --- JWT login tokens ---------------------------------------------------
 SIMPLE_JWT = {
     # Short-lived access token: if it leaks, it stops working quickly.

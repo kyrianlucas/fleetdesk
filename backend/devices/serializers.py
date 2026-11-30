@@ -72,6 +72,9 @@ class DeviceSerializer(serializers.ModelSerializer):
             "is_active",
             "enrolled_at",
             "last_seen_at",
+            "status",
+            "status_reasons",
+            "status_changed_at",
             "latest_snapshot",
         ]
         read_only_fields = fields

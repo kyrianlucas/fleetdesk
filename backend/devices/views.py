@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Count
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
@@ -13,6 +14,7 @@ from accounts.permissions import IsAdminRole, IsTechnician
 from .authentication import DeviceKeyAuthentication, DeviceRateThrottle, IsDevice
 from .keys import hash_key
 from .models import Device, EnrollmentToken
+from .realtime import broadcast_device
 from .serializers import (
     CheckinSerializer,
     DeviceSerializer,
@@ -91,6 +93,8 @@ class CheckinView(APIView):
         serializer.is_valid(raise_exception=True)
         snapshot = serializer.save(device=device)
         device.record_checkin(snapshot)
+        # on_commit: only announce it once it's really saved in the database.
+        transaction.on_commit(lambda: broadcast_device(device))
         return Response(
             {"status": "ok", "checkin_interval_seconds": settings.AGENT_CHECKIN_INTERVAL_SECONDS},
             status=status.HTTP_201_CREATED,
@@ -137,11 +141,34 @@ class EnrollmentTokenViewSet(
 
 
 class DeviceViewSet(viewsets.ReadOnlyModelViewSet):
-    """/api/devices/ - technicians and admins."""
+    """
+    /api/devices/ - technicians and admins.
+    Optional filter: /api/devices/?status=red  (active devices only: a revoked
+    device isn't monitored any more, so it has no meaningful colour)
+    """
 
-    queryset = Device.objects.select_related("latest_snapshot")
     serializer_class = DeviceSerializer
     permission_classes = [IsTechnician]
+
+    def get_queryset(self):
+        queryset = Device.objects.select_related("latest_snapshot")
+        wanted = self.request.query_params.get("status")
+        if wanted in Device.Status.values:
+            queryset = queryset.filter(status=wanted, is_active=True)
+        return queryset
+
+    @action(detail=False, methods=["get"])
+    def summary(self, request):
+        """GET /api/devices/summary/ - how many devices are green / yellow / red."""
+        counts = dict(
+            Device.objects.filter(is_active=True)
+            .values_list("status")
+            .annotate(n=Count("id"))
+            .order_by()
+        )
+        body = {status_value: counts.get(status_value, 0) for status_value in Device.Status.values}
+        body["total"] = sum(body.values())
+        return Response(body)
 
     @action(detail=True, methods=["get"])
     def snapshots(self, request, pk=None):
@@ -156,4 +183,5 @@ class DeviceViewSet(viewsets.ReadOnlyModelViewSet):
         device = self.get_object()
         device.is_active = False
         device.save(update_fields=["is_active"])
+        transaction.on_commit(lambda: broadcast_device(device))  # dashboards drop it
         return Response(self.get_serializer(device).data)
