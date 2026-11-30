@@ -30,3 +30,8 @@ Run the tests:
 ```powershell
 docker compose run --rm backend pytest
 ```
+
+## The agent
+
+The agent in [`agent/`](agent/) runs on each computer and reports its health.
+See [agent/README.md](agent/README.md) for install and usage.

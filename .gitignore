@@ -12,6 +12,8 @@ venv/
 .ruff_cache/
 .coverage
 htmlcov/
+*.egg-info/
+build/
 db.sqlite3
 staticfiles/
 

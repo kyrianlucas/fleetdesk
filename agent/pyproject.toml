@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fleetdesk-agent"
+dynamic = ["version"]
+description = "Small cross-platform agent that reports device health to a FleetDesk server"
+readme = "README.md"
+requires-python = ">=3.11"
+# Kept to two small, well-known libraries: this runs on every computer in the fleet.
+dependencies = [
+    "psutil>=5.9",
+    "requests>=2.31",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "responses>=0.25",  # fakes HTTP responses in tests
+    "ruff>=0.6",
+]
+
+[project.scripts]
+fleetdesk-agent = "fleetdesk_agent.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "fleetdesk_agent.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["fleetdesk_agent*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
