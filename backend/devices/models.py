@@ -175,7 +175,12 @@ class HealthSnapshot(models.Model):
 
     class Meta:
         ordering = ["-collected_at"]
-        indexes = [models.Index(fields=["device", "-collected_at"])]
+        indexes = [
+            models.Index(fields=["device", "-collected_at"]),
+            # Alert rules look at "what arrived in the last N minutes" by SERVER time
+            # (agents' clocks can be wrong).
+            models.Index(fields=["device", "-received_at"]),
+        ]
 
     def __str__(self):
         return f"{self.device} @ {self.collected_at:%Y-%m-%d %H:%M:%S}"

@@ -178,6 +178,9 @@ def add_comment(ticket: Ticket, *, author, body: str, internal: bool = False) ->
         ticket=ticket, author=author, body=body, is_internal=internal
     )
     # The user answered the question we were waiting on: take it off hold.
-    if ticket.status == Status.ON_HOLD and author == ticket.requester and not internal:
+    # (author must be a real person: system comments on automatic tickets have no
+    # author, and automatic tickets have no requester, but that's not a "reply".)
+    is_requester_reply = author is not None and author == ticket.requester
+    if ticket.status == Status.ON_HOLD and is_requester_reply and not internal:
         update_ticket(ticket, actor=author, status=Status.OPEN)
     return comment

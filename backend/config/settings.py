@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "accounts",
     "devices",
     "tickets",
+    "alerts",
 ]
 
 # Use our own User model (with a `role` field) instead of Django's default.

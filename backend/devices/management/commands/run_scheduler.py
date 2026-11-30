@@ -12,13 +12,14 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
+from alerts.engine import run_alert_rules
 from devices.tasks import check_offline_devices
 
 log = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
-    help = "Run FleetDesk's periodic jobs (offline detection)."
+    help = "Run FleetDesk's periodic jobs (offline detection, automatic tickets)."
 
     def add_arguments(self, parser):
         parser.add_argument("--once", action="store_true", help="Run one round and exit")
@@ -35,13 +36,26 @@ class Command(BaseCommand):
             time.sleep(interval)
 
     def run_jobs(self):
-        try:
-            changed = check_offline_devices()
-            if changed:
-                names = ", ".join(d.hostname for d in changed)
-                self.stdout.write(f"Status changed for {len(changed)} device(s): {names}")
-        except Exception:
-            # One failed round (e.g. database restarting) must not kill the scheduler.
-            log.exception("Scheduler round failed; will try again next round")
-        finally:
-            close_old_connections()  # don't hold on to dead database connections
+        # Each job is protected separately: if one fails (e.g. database
+        # restarting), the others still run, and the scheduler keeps going.
+        for job in (self.job_offline_devices, self.job_alert_rules):
+            try:
+                job()
+            except Exception:
+                log.exception("Scheduler job %s failed; will retry next round", job.__name__)
+        close_old_connections()  # don't hold on to dead database connections
+
+    def job_offline_devices(self):
+        changed = check_offline_devices()
+        if changed:
+            names = ", ".join(d.hostname for d in changed)
+            self.stdout.write(f"Status changed for {len(changed)} device(s): {names}")
+
+    def job_alert_rules(self):
+        result = run_alert_rules()
+        for incident in result.opened:
+            self.stdout.write(
+                f"Opened {incident.ticket.reference}: {incident.rule} on {incident.device}"
+            )
+        for incident in result.cleared:
+            self.stdout.write(f"Cleared: {incident.rule} on {incident.device}")
