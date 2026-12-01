@@ -1,21 +1,10 @@
 from rest_framework import serializers
 
 from accounts.models import User
+from accounts.serializers import UserSummarySerializer
 from devices.models import Device
 
 from .models import Ticket, TicketComment, TicketEvent
-
-
-class UserSummarySerializer(serializers.ModelSerializer):
-    full_name = serializers.SerializerMethodField()
-
-    class Meta:
-        model = User
-        fields = ["id", "username", "full_name"]
-
-    def get_full_name(self, user):
-        return user.get_full_name() or user.username
-
 
 # --- Reading ------------------------------------------------------------
 

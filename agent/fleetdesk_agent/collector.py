@@ -59,11 +59,14 @@ def logged_in_user() -> str:
 
 def device_info() -> dict:
     """Facts that identify the computer. Sent once, when enrolling."""
+    from .hardware import hardware_info  # imported here: hardware.py imports this module
+
     return {
         "hostname": socket.gethostname(),
         "platform": detect_platform(),
         "os_version": os_version(),
         "agent_version": __version__,
+        **hardware_info(),  # manufacturer, hardware_model, serial_number
     }
 
 

@@ -1,11 +1,15 @@
+import uuid
 from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -13,10 +17,13 @@ from accounts.permissions import IsAdminRole, IsTechnician
 
 from .authentication import DeviceKeyAuthentication, DeviceRateThrottle, IsDevice
 from .keys import hash_key
+from .labels import qr_svg, render_label_sheet
 from .models import Device, EnrollmentToken
 from .realtime import broadcast_device
 from .serializers import (
+    AssetUpdateSerializer,
     CheckinSerializer,
+    DeviceScanSerializer,
     DeviceSerializer,
     EnrollmentTokenSerializer,
     EnrollSerializer,
@@ -59,11 +66,24 @@ class EnrollView(APIView):
             token.use_count += 1
             token.save(update_fields=["use_count"])
 
+            serial, notes = data.get("serial_number", "").strip(), ""
+            if serial and (clash := Device.objects.filter(serial_number=serial).first()):
+                # Same serial already in FleetDesk: probably a re-installed computer.
+                # We don't silently merge the two (that could undo an admin's
+                # "revoke"), we just flag it for a human to look at.
+                notes = (f"Agent reported serial {serial}, which already belongs to "
+                         f"{clash.hostname} ({clash.pk}). Possibly re-enrolled.")
+                serial = ""
+
             device, raw_key = Device.create_with_key(
                 hostname=data["hostname"],
                 platform=data["platform"],
                 os_version=data.get("os_version", ""),
                 agent_version=data.get("agent_version", ""),
+                manufacturer=data.get("manufacturer", ""),
+                hardware_model=data.get("hardware_model", ""),
+                serial_number=serial,
+                notes=notes,
                 enrolled_via=token,
             )
 
@@ -140,22 +160,108 @@ class EnrollmentTokenViewSet(
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class DeviceViewSet(viewsets.ReadOnlyModelViewSet):
+class DeviceViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
     """
-    /api/devices/ - technicians and admins.
-    Optional filter: /api/devices/?status=red  (active devices only: a revoked
-    device isn't monitored any more, so it has no meaningful colour)
+    /api/devices/ - technicians and admins (list, view, edit asset details).
+
+    Filters:
+      ?status=red          active devices with that colour
+      ?location=Library    exact location (case-insensitive)
+      ?assigned_to=me | none | <user id>
+      ?search=LIB          hostname, serial number or asset tag contains...
+      ?warranty=expiring   warranty ends within 90 days (or already ended)
     """
 
-    serializer_class = DeviceSerializer
+    http_method_names = ["get", "post", "patch", "head", "options"]
+    # Technicians by default. Single actions loosen (scan, mine) or tighten
+    # (revoke) this with their own permission_classes.
     permission_classes = [IsTechnician]
 
+    def get_serializer_class(self):
+        if self.action in ("update", "partial_update"):
+            return AssetUpdateSerializer
+        return DeviceSerializer
+
     def get_queryset(self):
-        queryset = Device.objects.select_related("latest_snapshot")
-        wanted = self.request.query_params.get("status")
+        queryset = Device.objects.select_related("latest_snapshot", "assigned_to")
+        if self.action != "list":
+            return queryset
+        params = self.request.query_params
+        wanted = params.get("status")
         if wanted in Device.Status.values:
             queryset = queryset.filter(status=wanted, is_active=True)
+        if location := params.get("location"):
+            queryset = queryset.filter(location__iexact=location)
+        assigned = params.get("assigned_to")
+        if assigned == "me":
+            queryset = queryset.filter(assigned_to=self.request.user)
+        elif assigned == "none":
+            queryset = queryset.filter(assigned_to__isnull=True)
+        elif assigned and assigned.isdigit():
+            queryset = queryset.filter(assigned_to_id=int(assigned))
+        if search := params.get("search", "").strip():
+            queryset = queryset.filter(
+                Q(hostname__icontains=search)
+                | Q(serial_number__icontains=search)
+                | Q(asset_tag__icontains=search)
+            )
+        if params.get("warranty") == "expiring":
+            soon = timezone.localdate() + timedelta(days=90)
+            queryset = queryset.filter(warranty_expires__lte=soon).order_by("warranty_expires")
         return queryset
+
+    def update(self, request, *args, **kwargs):
+        response = super().update(request, *args, **kwargs)
+        device = self.get_object()
+        transaction.on_commit(lambda: broadcast_device(device))
+        # Answer with the full device, not just the fields that were edited.
+        return Response(DeviceSerializer(device, context=self.get_serializer_context()).data,
+                        status=response.status_code)
+
+    @action(detail=False, methods=["get"], permission_classes=[IsAuthenticated])
+    def mine(self, request):
+        """GET /api/devices/mine/ - the devices assigned to me (any logged-in user)."""
+        devices = Device.objects.filter(assigned_to=request.user, is_active=True)
+        return Response(DeviceScanSerializer(devices, many=True).data)
+
+    @action(detail=True, methods=["get"], permission_classes=[IsAuthenticated])
+    def scan(self, request, pk=None):
+        """
+        GET /api/devices/<id>/scan/ - what you see after scanning a QR label.
+        Staff get the full device; everyone else gets just enough to report a problem.
+        """
+        device = get_object_or_404(Device, pk=pk, is_active=True)
+        if request.user.is_technician:
+            return Response(DeviceSerializer(device).data)
+        return Response(DeviceScanSerializer(device).data)
+
+    @action(detail=True, methods=["get"])
+    def qr(self, request, pk=None):
+        """GET /api/devices/<id>/qr/ - the QR code as an SVG image."""
+        device = self.get_object()
+        return HttpResponse(qr_svg(device), content_type="image/svg+xml")
+
+    @action(detail=False, methods=["get"])
+    def labels(self, request):
+        """
+        GET /api/devices/labels/?ids=<uuid>,<uuid>   (or ?location=Library)
+        A printable HTML sheet of QR code labels.
+        """
+        queryset = Device.objects.filter(is_active=True)
+        if ids := request.query_params.get("ids"):
+            try:
+                wanted = [uuid.UUID(part.strip()) for part in ids.split(",") if part.strip()]
+            except ValueError:
+                return Response({"ids": "Not a valid list of device ids."}, status=400)
+            queryset = queryset.filter(pk__in=wanted)
+        elif location := request.query_params.get("location"):
+            queryset = queryset.filter(location__iexact=location)
+        return HttpResponse(render_label_sheet(queryset.order_by("location", "hostname")))
 
     @action(detail=False, methods=["get"])
     def summary(self, request):

@@ -7,6 +7,19 @@ from rest_framework import serializers
 from .models import User
 
 
+class UserSummarySerializer(serializers.ModelSerializer):
+    """A short version of a user, for showing 'who' on tickets and devices."""
+
+    full_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = ["id", "username", "full_name"]
+
+    def get_full_name(self, user):
+        return user.get_full_name() or user.username
+
+
 class MeSerializer(serializers.ModelSerializer):
     """What a logged-in user sees about themselves. They cannot change their own role."""
 

@@ -119,6 +119,10 @@ REST_FRAMEWORK = {
 # Sent to agents so the server can change how often they report.
 AGENT_CHECKIN_INTERVAL_SECONDS = env.int("AGENT_CHECKIN_INTERVAL_SECONDS", default=30)
 
+# --- Web app address ----------------------------------------------------
+# Used to build links that leave the API, e.g. the URL inside QR code labels.
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
+
 # --- Device health (green / yellow / red) -------------------------------
 # Percentages: a device turns yellow/red when a value is AT or ABOVE the number.
 HEALTH_THRESHOLDS = {

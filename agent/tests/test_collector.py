@@ -112,7 +112,10 @@ def test_linux_without_os_release_file(monkeypatch):
 
 def test_device_info_has_what_enrollment_needs():
     info = collector.device_info()
-    assert set(info) == {"hostname", "platform", "os_version", "agent_version"}
+    assert set(info) == {
+        "hostname", "platform", "os_version", "agent_version",
+        "manufacturer", "hardware_model", "serial_number",
+    }
     assert info["platform"] in {"windows", "macos", "linux"}
 
 

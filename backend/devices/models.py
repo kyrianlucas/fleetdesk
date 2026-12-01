@@ -106,8 +106,48 @@ class Device(models.Model):
     status_reasons = models.JSONField(default=list, blank=True)
     status_changed_at = models.DateTimeField(null=True, blank=True)
 
+    # --- Asset management (inventory) -----------------------------------
+    # The agent fills in manufacturer / model / serial when it enrolls.
+    # IT staff fill in the rest (and can correct anything).
+    manufacturer = models.CharField(max_length=100, blank=True)
+    hardware_model = models.CharField(max_length=100, blank=True)
+    serial_number = models.CharField(max_length=100, blank=True)
+    asset_tag = models.CharField(
+        max_length=50, blank=True, help_text="The school's own inventory number, e.g. SD-00123"
+    )
+    location = models.CharField(max_length=100, blank=True, help_text="e.g. 'Library' or 'Room 12'")
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_devices",
+    )
+    purchase_date = models.DateField(null=True, blank=True)
+    warranty_expires = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+
     class Meta:
         ordering = ["hostname"]
+        constraints = [
+            # Two devices can't share a serial number or asset tag, but many can
+            # have none (blank) yet.
+            models.UniqueConstraint(
+                fields=["serial_number"],
+                condition=~models.Q(serial_number=""),
+                name="unique_serial_number_when_set",
+            ),
+            models.UniqueConstraint(
+                fields=["asset_tag"],
+                condition=~models.Q(asset_tag=""),
+                name="unique_asset_tag_when_set",
+            ),
+        ]
+
+    @property
+    def page_url(self) -> str:
+        """The web page for this device. This is what its QR code label opens."""
+        return f"{settings.FRONTEND_URL.rstrip('/')}/devices/{self.pk}"
 
     def __str__(self):
         return self.hostname

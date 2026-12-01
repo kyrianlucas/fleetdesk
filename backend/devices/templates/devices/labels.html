@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>FleetDesk QR labels ({{ labels|length }})</title>
+  <style>
+    /* Sized for A4 sheets of 21 labels (3 x 7, 63.5 x 38.1 mm), e.g. Avery L7160. */
+    @page { size: A4; margin: 15.1mm 7.2mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; }
+    .toolbar { padding: 12px 16px; background: #f3f4f6; border-bottom: 1px solid #d1d5db;
+               font-size: 14px; }
+    .toolbar button { font-size: 14px; padding: 6px 14px; margin-right: 12px; cursor: pointer; }
+    .sheet { display: grid; grid-template-columns: repeat(3, 63.5mm); grid-auto-rows: 38.1mm;
+             column-gap: 2.5mm; padding: 8mm; }
+    .label { display: flex; align-items: center; gap: 2.5mm; padding: 2.5mm;
+             border: 1px dashed #9ca3af; overflow: hidden; break-inside: avoid; }
+    .label img { width: 30mm; height: 30mm; flex: none; }
+    .text { min-width: 0; line-height: 1.25; }
+    .brand { font-size: 6.5pt; letter-spacing: 0.08em; text-transform: uppercase; color: #374151; }
+    .host { font-size: 10pt; font-weight: bold; word-break: break-all; margin: 0.6mm 0; }
+    .meta { font-size: 6.5pt; word-break: break-all; }
+    .help { font-size: 6.5pt; margin-top: 1mm; font-style: italic; }
+    .empty { padding: 24px; font-size: 16px; }
+    @media print {
+      .toolbar { display: none; }
+      .sheet { padding: 0; }
+      .label { border-color: transparent; }  /* guide lines only on screen */
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button onclick="window.print()">Print</button>
+    {{ labels|length }} label{{ labels|length|pluralize }} · generated {{ printed_at|date:"Y-m-d H:i" }} UTC
+  </div>
+  {% if labels %}
+  <main class="sheet">
+    {% for item in labels %}
+    <div class="label">
+      <img src="{{ item.qr_data_uri }}" alt="QR code for {{ item.device.hostname }}">
+      <div class="text">
+        <div class="brand">FleetDesk · IT asset</div>
+        <div class="host">{{ item.device.hostname }}</div>
+        {% if item.device.asset_tag %}<div class="meta">Tag: {{ item.device.asset_tag }}</div>{% endif %}
+        {% if item.device.serial_number %}<div class="meta">S/N: {{ item.device.serial_number }}</div>{% endif %}
+        {% if item.device.location %}<div class="meta">{{ item.device.location }}</div>{% endif %}
+        <div class="help">Problem? Scan to report it.</div>
+      </div>
+    </div>
+    {% endfor %}
+  </main>
+  {% else %}
+  <p class="empty">No devices matched, so there's nothing to print.</p>
+  {% endif %}
+</body>
+</html>

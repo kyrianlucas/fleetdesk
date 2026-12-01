@@ -1,5 +1,8 @@
 from rest_framework import serializers
 
+from accounts.models import User
+from accounts.serializers import UserSummarySerializer
+
 from .models import Device, EnrollmentToken, HealthSnapshot
 
 # --- Agent side ---------------------------------------------------------
@@ -13,6 +16,10 @@ class EnrollSerializer(serializers.Serializer):
     platform = serializers.ChoiceField(choices=Device.Platform.choices)
     os_version = serializers.CharField(max_length=255, required=False, allow_blank=True)
     agent_version = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    # Hardware facts (sent by agent 0.2+; older agents simply leave them out).
+    manufacturer = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    hardware_model = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    serial_number = serializers.CharField(max_length=100, required=False, allow_blank=True)
 
 
 class CheckinSerializer(serializers.ModelSerializer):
@@ -56,8 +63,23 @@ class HealthSnapshotSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+ASSET_FIELDS = [
+    "manufacturer",
+    "hardware_model",
+    "serial_number",
+    "asset_tag",
+    "location",
+    "assigned_to",
+    "purchase_date",
+    "warranty_expires",
+    "notes",
+]
+
+
 class DeviceSerializer(serializers.ModelSerializer):
     latest_snapshot = HealthSnapshotSerializer(read_only=True)
+    assigned_to = UserSummarySerializer(read_only=True)
+    page_url = serializers.CharField(read_only=True)
 
     class Meta:
         model = Device
@@ -76,7 +98,60 @@ class DeviceSerializer(serializers.ModelSerializer):
             "status_reasons",
             "status_changed_at",
             "latest_snapshot",
+            *ASSET_FIELDS,
+            "page_url",
         ]
+        read_only_fields = fields
+
+
+class AssetUpdateSerializer(serializers.ModelSerializer):
+    """What IT staff can edit on a device: only the inventory details."""
+
+    assigned_to = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(is_active=True), allow_null=True, required=False
+    )
+
+    class Meta:
+        model = Device
+        fields = ASSET_FIELDS
+        # DRF would add a generic "already exists" check from the database
+        # constraint. Ours (below) also says WHICH device has it.
+        extra_kwargs = {"serial_number": {"validators": []}, "asset_tag": {"validators": []}}
+
+    def _unique_when_set(self, field, value):
+        value = value.strip()
+        if value:
+            clash = Device.objects.filter(**{field: value}).exclude(pk=self.instance.pk).first()
+            if clash:
+                raise serializers.ValidationError(f"Already used by {clash.hostname}.")
+        return value
+
+    def validate_serial_number(self, value):
+        return self._unique_when_set("serial_number", value)
+
+    def validate_asset_tag(self, value):
+        return self._unique_when_set("asset_tag", value)
+
+    def validate(self, attrs):
+        purchased = attrs.get("purchase_date", self.instance.purchase_date)
+        warranty = attrs.get("warranty_expires", self.instance.warranty_expires)
+        if purchased and warranty and warranty < purchased:
+            raise serializers.ValidationError(
+                {"warranty_expires": "Warranty can't end before the purchase date."}
+            )
+        return attrs
+
+
+class DeviceScanSerializer(serializers.ModelSerializer):
+    """
+    The little bit ANY logged-in user may see after scanning a device's QR label:
+    enough to say "report a problem with LIB-PC-07 in the Library", nothing more
+    (no health data, no user names, no serial numbers).
+    """
+
+    class Meta:
+        model = Device
+        fields = ["id", "hostname", "asset_tag", "location", "platform"]
         read_only_fields = fields
 
 
