@@ -6,6 +6,7 @@
 
 Tickets are never deleted (they're a record of work done). They get closed.
 """
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -53,8 +54,16 @@ class TicketViewSet(
         """
         ?status=new,open   ?priority=p1   ?open=true
         ?assignee=me | none | <user id>   ?sla=breached   ?ordering=sla
+        ?search=printer | FD-00042 | 42
         """
         params = self.request.query_params
+        if search := params.get("search", "").strip():
+            text_match = Q(title__icontains=search) | Q(description__icontains=search)
+            # "FD-00042" or "42" also finds ticket 42.
+            number = search.upper().removeprefix("FD-").lstrip("0") or "0"
+            if number.isdigit():
+                text_match |= Q(pk=int(number))
+            queryset = queryset.filter(text_match)
         if statuses := params.get("status"):
             queryset = queryset.filter(status__in=statuses.split(","))
         if priority := params.get("priority"):

@@ -5,6 +5,7 @@ from accounts.serializers import UserSummarySerializer
 from devices.models import Device
 
 from .models import Ticket, TicketComment, TicketEvent
+from .services import TRANSITIONS
 
 # --- Reading ------------------------------------------------------------
 
@@ -66,11 +67,18 @@ class TicketDetailSerializer(TicketSerializer):
 
     comments = serializers.SerializerMethodField()
     events = TicketEventSerializer(many=True, read_only=True)
+    # Which statuses this ticket may move to next. The web app shows exactly
+    # these, so the status rules live in ONE place (services.TRANSITIONS).
+    allowed_statuses = serializers.SerializerMethodField()
 
     class Meta(TicketSerializer.Meta):
         fields = [*TicketSerializer.Meta.fields, "description", "device_snapshot",
-                  "comments", "events"]
+                  "comments", "events", "allowed_statuses"]
         read_only_fields = fields
+
+    def get_allowed_statuses(self, ticket):
+        order = list(Ticket.Status.values)
+        return sorted(TRANSITIONS[ticket.status], key=order.index)
 
     def get_comments(self, ticket):
         comments = ticket.comments.select_related("author")

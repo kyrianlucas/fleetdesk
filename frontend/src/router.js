@@ -5,17 +5,17 @@ import { useAuthStore } from './stores/auth'
 import ComingSoonView from './views/ComingSoonView.vue'
 import DashboardView from './views/DashboardView.vue'
 import LoginView from './views/LoginView.vue'
+import NewTicketView from './views/NewTicketView.vue'
+import TicketDetailView from './views/TicketDetailView.vue'
+import TicketListView from './views/TicketListView.vue'
 
 export const routes = [
   { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
   // `staff`: technicians and admins only.
   { path: '/', name: 'dashboard', component: DashboardView, meta: { staff: true } },
-  {
-    path: '/tickets',
-    name: 'tickets',
-    component: ComingSoonView,
-    props: { title: 'Tickets', phase: '8b' },
-  },
+  { path: '/tickets', name: 'tickets', component: TicketListView },
+  { path: '/tickets/new', name: 'ticket-new', component: NewTicketView },
+  { path: '/tickets/:id(\\d+)', name: 'ticket', component: TicketDetailView },
   {
     // QR code labels open this page.
     path: '/devices/:id',

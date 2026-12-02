@@ -111,6 +111,41 @@ def test_filters(client_for, make_ticket, tech, teacher, clock):
     assert old_p1.sla_due_at < clock.now - timedelta(minutes=59)
 
 
+@pytest.mark.django_db
+def test_search_by_text_or_ticket_number(client_for, make_ticket, tech, teacher):
+    printer = make_ticket(requester=teacher, title="Printer jammed in room 4")
+    make_ticket(requester=teacher, title="Wi-Fi slow", description="the printer room too")
+    make_ticket(requester=teacher, title="Projector")
+    client = client_for(tech)
+
+    def titles(search):
+        return sorted(t["title"] for t in client.get(LIST, {"search": search}).json())
+
+    assert titles("printer") == ["Printer jammed in room 4", "Wi-Fi slow"]  # title + description
+    assert titles(printer.reference) == ["Printer jammed in room 4"]  # "FD-0000x"
+    assert titles(str(printer.pk)) == ["Printer jammed in room 4"]
+
+
+@pytest.mark.django_db
+def test_search_never_shows_other_peoples_tickets(client_for, make_ticket, teacher, other_teacher):
+    theirs = make_ticket(requester=other_teacher, title="Secret printer issue")
+    results = client_for(teacher).get(LIST, {"search": str(theirs.pk)}).json()
+    assert results == []
+
+
+@pytest.mark.django_db
+def test_detail_lists_the_allowed_next_statuses(client_for, make_ticket, tech):
+    ticket = make_ticket()
+    client = client_for(tech)
+    assert client.get(detail(ticket)).json()["allowed_statuses"] == [
+        "open", "on_hold", "resolved", "closed",
+    ]
+    services.update_ticket(ticket, actor=tech, status="resolved")
+    assert client.get(detail(ticket)).json()["allowed_statuses"] == ["open", "closed"]
+    services.update_ticket(ticket, actor=tech, status="closed")
+    assert client.get(detail(ticket)).json()["allowed_statuses"] == []
+
+
 # --- Changing -------------------------------------------------------------
 
 @pytest.mark.django_db
