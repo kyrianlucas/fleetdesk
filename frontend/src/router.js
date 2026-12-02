@@ -1,0 +1,50 @@
+import { createRouter, createWebHistory } from 'vue-router'
+
+import { homeFor } from './navigation'
+import { useAuthStore } from './stores/auth'
+import ComingSoonView from './views/ComingSoonView.vue'
+import DashboardView from './views/DashboardView.vue'
+import LoginView from './views/LoginView.vue'
+
+export const routes = [
+  { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
+  // `staff`: technicians and admins only.
+  { path: '/', name: 'dashboard', component: DashboardView, meta: { staff: true } },
+  {
+    path: '/tickets',
+    name: 'tickets',
+    component: ComingSoonView,
+    props: { title: 'Tickets', phase: '8b' },
+  },
+  {
+    // QR code labels open this page.
+    path: '/devices/:id',
+    name: 'device',
+    component: ComingSoonView,
+    props: { title: 'Device page', phase: '8c' },
+  },
+  { path: '/:pathMatch(.*)*', redirect: '/' },
+]
+
+/** Runs before every page change: are you allowed to see this page? */
+export async function guard(to) {
+  const auth = useAuthStore()
+  await auth.restore()
+
+  if (to.meta.public) {
+    return auth.isLoggedIn && to.name === 'login' ? homeFor(auth) : true
+  }
+  if (!auth.isLoggedIn) {
+    // Remember where they wanted to go (e.g. a scanned QR code) for after login.
+    return { name: 'login', query: { next: to.fullPath } }
+  }
+  if (to.meta.staff && !auth.isTech) {
+    return homeFor(auth)
+  }
+  return true
+}
+
+const router = createRouter({ history: createWebHistory(), routes })
+router.beforeEach(guard)
+
+export default router

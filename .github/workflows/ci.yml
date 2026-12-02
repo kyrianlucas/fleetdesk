@@ -53,6 +53,32 @@ jobs:
       - name: Run tests (pytest)
         run: pytest
 
+  frontend:
+    name: Frontend tests and build
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install (exact versions from package-lock.json)
+        run: npm ci
+
+      - name: Run tests (vitest)
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
   agent:
     name: Agent tests (${{ matrix.os }})
     # The agent must work on every OS a school uses, so test it on all three.

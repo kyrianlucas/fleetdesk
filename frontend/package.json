@@ -1,0 +1,26 @@
+{
+  "name": "fleetdesk-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "FleetDesk web app: live device dashboard and helpdesk",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "pinia": "^4.1.0",
+    "vue": "^3.5.46",
+    "vue-router": "^5.6.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.0",
+    "@vue/test-utils": "^2.6.0",
+    "jsdom": "^29.1.1",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

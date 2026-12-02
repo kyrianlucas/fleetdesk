@@ -11,7 +11,7 @@ Copy-Item .env.example .env   # then edit .env and set real secrets
 docker compose up --build
 ```
 
-Then open <http://localhost:8000/api/health/> (or the port you set as `BACKEND_PORT`).
+This starts PostgreSQL, Redis, the Django backend, the scheduler and the Vue web app.
 
 Create your first admin account:
 
@@ -19,16 +19,17 @@ Create your first admin account:
 docker compose exec backend python manage.py createsuperuser
 ```
 
-Log in through the API (returns an `access` and a `refresh` token):
-
-```powershell
-curl.exe -X POST http://localhost:8000/api/auth/token/ -H "Content-Type: application/json" -d '{\"username\":\"YOUR_NAME\",\"password\":\"YOUR_PASSWORD\"}'
-```
+Then open the web app at <http://localhost:5173> and log in.
+The API itself is at <http://localhost:8000/api/> (or the port you set as `BACKEND_PORT`).
 
 Run the tests:
 
 ```powershell
 docker compose run --rm backend pytest
+```
+
+```powershell
+cd frontend; npm install; npm test
 ```
 
 ## The agent
