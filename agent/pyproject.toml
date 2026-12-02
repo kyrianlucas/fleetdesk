@@ -23,6 +23,7 @@ dev = [
 
 [project.scripts]
 fleetdesk-agent = "fleetdesk_agent.cli:main"
+fleetdesk-simulate = "fleetdesk_agent.simulator:main"
 
 [tool.setuptools.dynamic]
 version = { attr = "fleetdesk_agent.__version__" }

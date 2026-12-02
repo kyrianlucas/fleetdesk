@@ -83,6 +83,25 @@ services:
     depends_on:
       - backend
 
+  # DEMO ONLY: 50 pretend computers. Not started by a plain `docker compose up`.
+  # Start it with:  docker compose --profile demo up -d simulator
+  simulator:
+    profiles: ["demo"]
+    image: python:3.13-slim
+    working_dir: /agent
+    command: sh -c "pip install --quiet --disable-pip-version-check . && fleetdesk-simulate"
+    environment:
+      FLEETDESK_SERVER_URL: http://backend:8000
+      FLEETDESK_ENROLLMENT_TOKEN: ${DEMO_ENROLLMENT_TOKEN:-}
+      FLEETDESK_SIM_STATE: /state/fleetdesk-sim-state.json
+    volumes:
+      - ./agent:/agent
+      - simulator_state:/state  # remembers the 50 device keys between runs
+    depends_on:
+      - backend
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   frontend_node_modules:
+  simulator_state:
