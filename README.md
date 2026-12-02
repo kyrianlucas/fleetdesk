@@ -1,41 +1,188 @@
 # FleetDesk
 
-A lightweight IT helpdesk with real-time device health monitoring, built for small IT teams (for example, a school district).
+**A lightweight IT helpdesk with real-time device health monitoring, built for a small IT team, such as a school district.**
 
-> 🚧 Work in progress. A full README with features, architecture and setup guide will come once the project is complete.
+[![CI](https://github.com/kyrianlucas/fleetdesk/actions/workflows/ci.yml/badge.svg)](https://github.com/kyrianlucas/fleetdesk/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
+![Django](https://img.shields.io/badge/Django-5.2-092E20?logo=django&logoColor=white)
+![Vue](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-373-brightgreen)
 
-## Quick start (development)
+A small Python agent on every computer reports its health every 30 seconds. A live dashboard shows each device as **green, yellow or red**. When something goes wrong (a disk almost full, a computer offline for a day) FleetDesk **opens a helpdesk ticket by itself**. Teachers and staff can report problems too, even by scanning the **QR code label** on a computer.
 
-```powershell
-Copy-Item .env.example .env   # then edit .env and set real secrets
-docker compose up --build
+<!-- 📸 GIF: the live dashboard with 50 simulated devices updating.
+     Record it with ScreenToGif (Windows) or Kap (macOS), save it as docs/screenshots/dashboard.gif,
+     then delete this note and uncomment the image line below. -->
+<!-- ![Live dashboard with 50 devices](docs/screenshots/dashboard.gif) -->
+
+---
+
+## The problem
+
+A school's IT team is usually two or three people looking after hundreds of computers in classrooms, labs and offices. In practice:
+
+- **They hear about problems last.** A lab PC's disk fills up and nobody tells IT until a lesson is ruined.
+- **Helpdesk tools and monitoring tools are separate.** When a teacher says "the PC in room 12 is slow", the technician has to go and look, because the ticket says nothing about the computer itself.
+- **Inventory lives in a spreadsheet** that is never up to date: which laptop is where, who has it, when its warranty ends.
+
+FleetDesk joins the three together. Monitoring feeds the helpdesk, every ticket carries the health of the device it is about, and the devices fill in their own inventory details.
+
+## Features
+
+**Monitoring**
+- Cross-platform **Python agent** (Windows, macOS, Linux) using `psutil`: CPU, RAM, disk, uptime, OS version, logged-in user, plus manufacturer, model and serial number.
+- **Live dashboard** over WebSockets (Django Channels + Redis). Every check-in updates the screen instantly, with no refreshing.
+- **Green / yellow / red** status with plain-English reasons (*"Disk 94% full (red at 90%)"*). The thresholds can be changed in `.env`.
+- **Offline detection**: a scheduler turns devices red when they stop checking in.
+- **Health history chart** (1 hour / 24 hours / 7 days) on each device's page.
+
+**Automatic tickets**
+- **Alert rules** such as *"disk ≥ 90%"* or *"offline for 24 hours"*. Two are built in, and admins can add more, e.g. *"CPU ≥ 95% for 15 minutes"*.
+- **No duplicates**: one problem means one ticket, however often the rule is checked. A database constraint guarantees it.
+- **Auto-resolve**: when the problem goes away, the ticket is resolved with a comment.
+
+**Helpdesk**
+- Tickets with **priority, status, category, assignee, comments** and a full **change history**.
+- **SLA timer** per priority (P1 = 4 h … P4 = 72 h) showing *on track / at risk / breached*. **On hold pauses the clock.**
+- A ticket linked to a device **freezes a copy of its health** at that moment.
+- **Internal notes** that only IT staff can see.
+- A **queue** for technicians: *assigned to me*, *unassigned*, *SLA breached*, search by `FD-00042`.
+
+**Asset management**
+- Model, serial number, asset tag, location, assigned user, purchase date, **warranty end** (with an "expiring within 90 days" report).
+- **Printable QR code labels** (A4 sheets, 3 × 7). Scanning one opens the device's page. Technicians see everything, and teachers see a **"Report a problem with this device"** button.
+
+**Roles**
+
+| | End user (teacher) | Technician | Admin |
+|---|:---:|:---:|:---:|
+| Report problems, follow own tickets | ✅ | ✅ | ✅ |
+| See the dashboard, all tickets and devices | | ✅ | ✅ |
+| Assign tickets, change status/priority, internal notes | | ✅ | ✅ |
+| Edit asset details, print labels | | ✅ | ✅ |
+| Enrollment tokens, alert rules, revoke devices, manage users | | | ✅ |
+
+## Screenshots
+
+<!-- 📸 Add your screenshots to docs/screenshots/ (the list is in docs/screenshots/README.md),
+     then uncomment the image in each table cell below. -->
+
+| | |
+|---|---|
+| <!-- ![Dashboard](docs/screenshots/dashboard.png) --> **Live dashboard**: problems first, colour plus text | <!-- ![Device page](docs/screenshots/device.png) --> **Device page**: health history, tickets, asset details |
+| <!-- ![Ticket queue](docs/screenshots/queue.png) --> **Helpdesk queue**: SLA countdowns, auto-created tickets | <!-- ![Ticket](docs/screenshots/ticket.png) --> **Ticket**: frozen device health, internal notes, history |
+| <!-- ![QR scan page](docs/screenshots/scan.png) --> **QR scan page** (teacher's phone) | <!-- ![Label sheet](docs/screenshots/labels.png) --> **Printable QR labels** |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph computers["School computers"]
+        agent["FleetDesk agent<br/>Python + psutil"]
+    end
+
+    subgraph server["Server (Docker Compose)"]
+        api["Django + DRF<br/>REST API (ASGI)"]
+        ws["Django Channels<br/>/ws/dashboard/"]
+        scheduler["Scheduler<br/>offline check + alert rules"]
+        db[("PostgreSQL")]
+        redis[("Redis")]
+    end
+
+    web["Vue 3 web app<br/>dashboard, tickets, devices"]
+    people(["IT staff and teachers"])
+
+    agent -- "enroll once, then check in<br/>every 30 s with a device key" --> api
+    api --> db
+    scheduler --> db
+    api -- "device updated" --> redis
+    scheduler -- "device updated" --> redis
+    redis --> ws
+    ws -- "live updates" --> web
+    web -- "REST + JWT" --> api
+    people --> web
 ```
 
-This starts PostgreSQL, Redis, the Django backend, the scheduler and the Vue web app.
+**How a health report travels:** the agent sends a check-in → Django saves it and recalculates the device's colour → it publishes an update to Redis → Channels pushes it to every open dashboard. Separately, the scheduler runs every minute: it turns silent devices red and runs the alert rules, which open or resolve tickets.
 
-Create your first admin account:
+### Security design
+
+- **Each device has its own key.** An admin creates a short-lived **enrollment token**. A new computer trades it once for a unique **device key**, which it sends with every check-in. A stolen laptop can be revoked on its own, without touching the other devices.
+- **Secrets are stored hashed** (SHA-256), never in plain text, and shown only once. Keys have prefixes (`fde_`, `fdd_`) so leaked ones are easy to spot.
+- **Short-lived JWTs** for people (15-minute access tokens, rotating refresh tokens). The WebSocket receives its token in the **first message**, not in the URL, so it never ends up in server logs.
+- **Rate limits** on login (10/min), enrollment (per IP) and check-ins (per device).
+- **Least privilege**: new users are end users. End users get `404`, not `403`, for other people's tickets, so ticket numbers can't be probed.
+- **Origin check** on the WebSocket (prevents cross-site WebSocket hijacking), and a login redirect that only follows in-app paths (no open redirect).
+- **Secrets live in `.env`**, which git ignores. [`.env.example`](.env.example) documents every setting.
+
+## Tech stack
+
+| Part | Technology |
+|---|---|
+| Agent | Python 3.11+, `psutil`, `requests` |
+| Backend | Django 5.2, Django REST Framework, Django Channels (Daphne/ASGI), SimpleJWT |
+| Data | PostgreSQL 17, Redis 7 |
+| Frontend | Vue 3, Vite, Vue Router, Pinia, plain CSS, hand-drawn SVG chart |
+| QR codes | `segno` |
+| Dev & CI | Docker Compose, pytest, Vitest, ruff, GitHub Actions (backend, frontend, agent on Windows, macOS and Linux) |
+
+## Getting started
+
+**You need:** Docker Desktop, Git, and (for the agent) Python 3.11+.
+
+1. Get the code and create your settings file. Then open `.env` and set real values for `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD`:
+
+```powershell
+git clone https://github.com/kyrianlucas/fleetdesk.git
+cd fleetdesk
+Copy-Item .env.example .env
+```
+
+2. Start everything (PostgreSQL, Redis, Django, the scheduler and the web app):
+
+```powershell
+docker compose up -d --build
+```
+
+3. Create your admin account:
 
 ```powershell
 docker compose exec backend python manage.py createsuperuser
 ```
 
-Then open the web app at <http://localhost:5173> and log in.
-The API itself is at <http://localhost:8000/api/> (or the port you set as `BACKEND_PORT`).
+4. Open the web app at **<http://localhost:5173>** and log in.
 
-Run the tests:
+| Address | What |
+|---|---|
+| <http://localhost:5173> | Web app |
+| <http://localhost:8000/api/> | REST API (browsable) |
+| <http://localhost:8000/admin/> | Django admin |
+| <http://localhost:8000/api/health/> | Health check (database + Redis) |
+
+Port 8000 or 5173 already in use? Set `BACKEND_PORT` / `FRONTEND_PORT` in `.env`.
+
+### Monitor a real computer
+
+Create an enrollment token in the web app (or with the command below), then on the computer:
 
 ```powershell
-docker compose run --rm backend pytest
+docker compose exec backend python manage.py create_enrollment_token --name "My PC" --max-uses 1
 ```
 
 ```powershell
-cd frontend; npm install; npm test
+cd agent
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -e .
+$env:FLEETDESK_ENROLLMENT_TOKEN = "fde_PASTE_TOKEN_HERE"
+fleetdesk-agent --server http://localhost:8000
 ```
 
-## Demo: 50 simulated devices
+More in [agent/README.md](agent/README.md) (exit codes, `--print` to preview the data, where the key is stored).
 
-To see a busy dashboard without 50 real computers, start the simulator. It uses
-the real enrollment and check-in API, exactly like the agent.
+### Demo: 50 simulated devices
+
+To see a busy dashboard without 50 real computers, start the simulator. It uses the **real** enrollment and check-in API, exactly like the agent.
 
 1. Create an enrollment token for 50 devices and copy it:
 
@@ -43,7 +190,7 @@ the real enrollment and check-in API, exactly like the agent.
 docker compose exec backend python manage.py create_enrollment_token --name "Demo fleet" --max-uses 50 --quiet
 ```
 
-2. Start the simulator with that token (enrolling 50 devices takes about a minute, because the server rate-limits enrollments):
+2. Start the simulator with that token. Enrolling 50 devices takes about a minute, because the server rate-limits enrollments:
 
 ```powershell
 $env:DEMO_ENROLLMENT_TOKEN = "fde_PASTE_TOKEN_HERE"; docker compose --profile demo up -d simulator
@@ -55,11 +202,62 @@ $env:DEMO_ENROLLMENT_TOKEN = "fde_PASTE_TOKEN_HERE"; docker compose --profile de
 docker compose exec backend python manage.py demo_assets
 ```
 
-Open the dashboard: about 40 devices are healthy and the rest show disk, CPU, RAM
-and offline problems, with automatic tickets for the full disks. Stop it with
-`docker compose --profile demo stop simulator`.
+About 40 devices are healthy. The others show the kinds of problems IT teams really see: a full disk, a filling disk, a RAM hog, a stuck CPU, flaky Wi-Fi and an unplugged PC. The full disks get automatic tickets. Stop it with `docker compose --profile demo stop simulator`.
 
-## The agent
+## Running the tests
 
-The agent in [`agent/`](agent/) runs on each computer and reports its health.
-See [agent/README.md](agent/README.md) for install and usage.
+| Part | Tests | Command |
+|---|---|---|
+| Backend | 204 | `docker compose run --rm backend pytest` |
+| Frontend | 91 | `cd frontend; npm install; npm test` |
+| Agent + simulator | 78 | `cd agent; pip install -e ".[dev]"; pytest` |
+
+Every push runs all of them on GitHub Actions, including the agent on **Windows, macOS and Linux**. The tests use fake clocks, fake servers, a fake WebSocket and fake `psutil` data, so they are fast and give the same result every time. A few deliberately use the real machine, to prove the agent really works on each OS.
+
+## API overview
+
+| Endpoint | Who | What |
+|---|---|---|
+| `POST /api/auth/token/`, `…/refresh/`, `GET /api/auth/me/` | everyone | JWT login, refresh, current user |
+| `POST /api/agent/enroll/` | agent + enrollment token | Get a device key |
+| `POST /api/agent/checkin/` | agent + device key | Send a health report |
+| `/api/devices/` (+ `summary/`, `labels/`, `<id>/snapshots/`, `<id>/qr/`, `<id>/revoke/`) | technicians | Devices, assets, history, QR labels |
+| `/api/devices/mine/`, `/api/devices/<id>/scan/` | any logged-in user | My devices, QR scan info |
+| `/api/tickets/` (+ `<id>/comments/`) | everyone (own tickets) / technicians (all) | Helpdesk |
+| `/api/enrollment-tokens/`, `/api/users/` (write), `/api/alert-rules/` (write) | admins | Administration |
+| `ws://…/ws/dashboard/` | technicians | Live device updates |
+| `GET /api/health/` | public | Health check for monitoring |
+
+## Project structure
+
+```
+fleetdesk/
+├── agent/              Python agent + 50-device simulator (pip package: fleetdesk-agent)
+├── backend/
+│   ├── config/         Django settings, URLs, ASGI (HTTP + WebSocket routing)
+│   ├── accounts/       Users, roles, JWT login
+│   ├── devices/        Devices, enrollment, check-ins, health rules, WebSocket, scheduler, QR labels
+│   ├── tickets/        Helpdesk tickets, SLA timer, comments, history
+│   └── alerts/         Alert rules and automatic tickets
+├── frontend/           Vue 3 web app
+├── docker-compose.yml  db, redis, backend, scheduler, frontend (+ simulator in the "demo" profile)
+└── .github/workflows/  CI
+```
+
+## How it was built
+
+The project was built in small phases, one commit each: skeleton → users and roles → devices and enrollment → agent → live dashboard → helpdesk → automatic tickets → assets and QR labels → web app → simulator. Each phase came with its own tests and a manual check in a real browser. Those browser checks found bugs that the unit tests had missed, for example a QR image that browsers wouldn't display and a server error for deleted users. Each one got a test before it was fixed.
+
+## What I'd build next
+
+- **Production deployment:** HTTPS behind a reverse proxy (e.g. Caddy), `DEBUG=False`, a static build of the web app, several ASGI workers. The agent must only ever talk to the server over HTTPS.
+- **Install the agent as a service:** a Windows service (packaged as an MSI for Intune or Group Policy), `launchd` on macOS and `systemd` on Linux, so it starts at boot under a system account.
+- **Safer browser sessions:** keep the refresh token in an **httpOnly cookie** instead of `sessionStorage`. That protects it from malicious scripts, and new tabs would stay logged in.
+- **Sign in with the school's accounts** (Microsoft Entra ID or Google Workspace) instead of separate passwords.
+- **Notifications:** email or Teams messages for P1 tickets and SLA breaches.
+- **Business-hours SLAs:** the SLA clock currently counts 24/7. Schools usually measure school hours.
+- **Data retention:** delete health reports older than e.g. 30 days. One device sends about 2,880 reports a day.
+- **Scaling the scheduler:** move background jobs to Celery Beat once one scheduler process isn't enough.
+- **Pagination and CSV import/export** for large fleets, plus assets without an agent (printers, projectors).
+- **Asset history** (who had this laptop, when it moved rooms) and a proper re-enrollment flow for reinstalled computers.
+- **Live ticket updates** over the same WebSocket, and editing alert rules in the web app (today: API and Django admin).
