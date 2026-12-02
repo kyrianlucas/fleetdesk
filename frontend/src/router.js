@@ -2,8 +2,9 @@ import { createRouter, createWebHistory } from 'vue-router'
 
 import { homeFor } from './navigation'
 import { useAuthStore } from './stores/auth'
-import ComingSoonView from './views/ComingSoonView.vue'
 import DashboardView from './views/DashboardView.vue'
+import DeviceListView from './views/DeviceListView.vue'
+import DeviceView from './views/DeviceView.vue'
 import LoginView from './views/LoginView.vue'
 import NewTicketView from './views/NewTicketView.vue'
 import TicketDetailView from './views/TicketDetailView.vue'
@@ -16,13 +17,9 @@ export const routes = [
   { path: '/tickets', name: 'tickets', component: TicketListView },
   { path: '/tickets/new', name: 'ticket-new', component: NewTicketView },
   { path: '/tickets/:id(\\d+)', name: 'ticket', component: TicketDetailView },
-  {
-    // QR code labels open this page.
-    path: '/devices/:id',
-    name: 'device',
-    component: ComingSoonView,
-    props: { title: 'Device page', phase: '8c' },
-  },
+  { path: '/devices', name: 'devices', component: DeviceListView, meta: { staff: true } },
+  // QR code labels open this page. Everyone may open it; it shows less to non-staff.
+  { path: '/devices/:id', name: 'device', component: DeviceView },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 

@@ -20,6 +20,7 @@ async function logout() {
     </RouterLink>
     <nav>
       <RouterLink v-if="auth.isTech" :to="{ name: 'dashboard' }">Dashboard</RouterLink>
+      <RouterLink v-if="auth.isTech" :to="{ name: 'devices' }">Devices</RouterLink>
       <RouterLink :to="{ name: 'tickets' }">Tickets</RouterLink>
     </nav>
     <div class="user">

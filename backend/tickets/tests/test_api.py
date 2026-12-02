@@ -127,6 +127,17 @@ def test_search_by_text_or_ticket_number(client_for, make_ticket, tech, teacher)
 
 
 @pytest.mark.django_db
+def test_filter_by_device(client_for, make_ticket, tech, teacher, device_with_health):
+    make_ticket(requester=teacher, title="About ROOM12", device=device_with_health)
+    make_ticket(requester=teacher, title="Something else")
+    client = client_for(tech)
+
+    rows = client.get(LIST, {"device": str(device_with_health.pk)}).json()
+    assert [t["title"] for t in rows] == ["About ROOM12"]
+    assert client.get(LIST, {"device": "not-a-uuid"}).json() == []
+
+
+@pytest.mark.django_db
 def test_search_never_shows_other_peoples_tickets(client_for, make_ticket, teacher, other_teacher):
     theirs = make_ticket(requester=other_teacher, title="Secret printer issue")
     results = client_for(teacher).get(LIST, {"search": str(theirs.pk)}).json()

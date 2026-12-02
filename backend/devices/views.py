@@ -30,6 +30,8 @@ from .serializers import (
     HealthSnapshotSerializer,
 )
 
+MAX_CHART_POINTS = 150
+
 # =======================================================================
 # Endpoints the AGENT calls
 # =======================================================================
@@ -278,10 +280,23 @@ class DeviceViewSet(
 
     @action(detail=True, methods=["get"])
     def snapshots(self, request, pk=None):
-        """GET /api/devices/<id>/snapshots/ - the latest 100 health reports."""
+        """
+        GET /api/devices/<id>/snapshots/            the latest 100 health reports
+        GET /api/devices/<id>/snapshots/?hours=24   the last 24 hours (1-168), thinned
+            out to at most 150 points: a day at 30s is 2,880 reports, far more
+            than a small chart can show, so we keep every n-th one.
+        """
         device = self.get_object()
-        recent = device.snapshots.all()[:100]
-        return Response(HealthSnapshotSerializer(recent, many=True).data)
+        hours = request.query_params.get("hours")
+        if hours is None:
+            return Response(HealthSnapshotSerializer(device.snapshots.all()[:100], many=True).data)
+        if not hours.isdigit() or not 1 <= int(hours) <= 168:
+            return Response({"hours": "Must be a whole number from 1 to 168."}, status=400)
+
+        since = timezone.now() - timedelta(hours=int(hours))
+        rows = list(device.snapshots.filter(received_at__gte=since).order_by("-received_at"))
+        step = max(1, -(-len(rows) // MAX_CHART_POINTS))  # ceiling division
+        return Response(HealthSnapshotSerializer(rows[::step], many=True).data)
 
     @action(detail=True, methods=["post"], permission_classes=[IsAdminRole])
     def revoke(self, request, pk=None):

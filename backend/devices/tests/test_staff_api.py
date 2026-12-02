@@ -100,6 +100,40 @@ def test_snapshot_history_newest_first(
 
 
 @pytest.mark.django_db
+def test_snapshot_history_by_hours_is_thinned_out(client_for, make_user, device_and_key):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from devices.models import HealthSnapshot
+
+    device, _ = device_and_key
+    now = timezone.now()
+    for minutes_ago in range(0, 24 * 60, 2):  # 720 reports over the last 24 hours
+        snap = HealthSnapshot.objects.create(
+            device=device, cpu_percent=10, ram_percent=20, disk_percent=30,
+            ram_total_bytes=1, disk_total_bytes=1, uptime_seconds=1,
+        )
+        HealthSnapshot.objects.filter(pk=snap.pk).update(
+            received_at=now - timedelta(minutes=minutes_ago)
+        )
+    old = HealthSnapshot.objects.create(
+        device=device, cpu_percent=99, ram_percent=99, disk_percent=99,
+        ram_total_bytes=1, disk_total_bytes=1, uptime_seconds=1,
+    )
+    HealthSnapshot.objects.filter(pk=old.pk).update(received_at=now - timedelta(hours=30))
+    client = client_for(make_user("technician"))
+    url = reverse("device-snapshots", args=[device.pk])
+
+    day = client.get(url, {"hours": 24}).json()
+    assert 100 <= len(day) <= 150  # thinned out from 720
+    assert all(s["cpu_percent"] == 10 for s in day)  # the 30-hour-old report is excluded
+
+    assert client.get(url, {"hours": 0}).status_code == 400
+    assert client.get(url, {"hours": "lots"}).status_code == 400
+
+
+@pytest.mark.django_db
 def test_technician_cannot_revoke_device(client_for, make_user, device_and_key):
     device, _ = device_and_key
     client = client_for(make_user("technician"))

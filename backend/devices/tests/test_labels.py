@@ -34,7 +34,12 @@ def test_qr_endpoint_returns_an_svg_image(client_for, make_user):
 
     assert response.status_code == 200
     assert response["Content-Type"] == "image/svg+xml"
-    assert response.content.decode().lstrip().startswith("<svg")
+    svg = response.content.decode().lstrip()
+    assert svg.startswith("<svg")
+    # Without the namespace, browsers refuse to show it as an <img> (found in a browser test).
+    assert 'xmlns="http://www.w3.org/2000/svg"' in svg
+    # A white background, so it stays scannable on dark pages (also found in a browser test).
+    assert "#fff" in svg
 
 
 @pytest.mark.django_db
@@ -55,6 +60,7 @@ def test_label_sheet_for_selected_devices(client_for, make_user):
     assert "Tag: SD-001" in html and "S/N: SN-1" in html
     assert html.count("data:image/svg+xml") == 2
     assert "2 labels" in html
+    assert "color-scheme: light" in html  # paper stays white in dark mode
 
 
 @pytest.mark.django_db

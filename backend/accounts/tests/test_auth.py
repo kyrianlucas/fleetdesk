@@ -71,6 +71,30 @@ def test_refresh_token_gives_a_new_access_token(api_client, make_user):
 
 
 @pytest.mark.django_db
+def test_refresh_for_a_deleted_user_is_401_not_a_crash(api_client, make_user):
+    """Found in a browser test: an old tab still held a refresh token for a deleted user."""
+    user = make_user()
+    refresh = login(api_client, user.username).json()["refresh"]
+    user.delete()
+
+    response = api_client.post(reverse("token_refresh"), {"refresh": refresh}, format="json")
+
+    assert response.status_code == 401
+
+
+@pytest.mark.django_db
+def test_refresh_for_a_deactivated_user_is_refused(api_client, make_user):
+    user = make_user()
+    refresh = login(api_client, user.username).json()["refresh"]
+    user.is_active = False
+    user.save()
+
+    response = api_client.post(reverse("token_refresh"), {"refresh": refresh}, format="json")
+
+    assert response.status_code == 401
+
+
+@pytest.mark.django_db
 def test_login_is_rate_limited(api_client, make_user, monkeypatch):
     """Stops attackers from guessing passwords quickly (brute force)."""
     # Lower the limit to 3/minute just for this test (monkeypatch undoes it afterwards).

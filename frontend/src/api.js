@@ -26,8 +26,12 @@ export function messageFrom(data) {
   return field === 'non_field_errors' ? String(text) : `${field}: ${text}`
 }
 
-export async function rawRequest(path, { method = 'GET', body, token } = {}) {
-  const headers = { Accept: 'application/json' }
+/**
+ * `as`: what to read from the answer. 'json' (default), 'text' (e.g. the HTML
+ * label sheet) or 'blob' (e.g. the QR code image).
+ */
+export async function rawRequest(path, { method = 'GET', body, token, as = 'json' } = {}) {
+  const headers = { Accept: as === 'json' ? 'application/json' : '*/*' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
 
@@ -36,9 +40,14 @@ export async function rawRequest(path, { method = 'GET', body, token } = {}) {
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  const data = response.status === 204 ? null : await response.json().catch(() => null)
-  if (!response.ok) throw new ApiError(response.status, data)
-  return data
+  if (!response.ok) {
+    const data = await response.json().catch(() => null)
+    throw new ApiError(response.status, data)
+  }
+  if (response.status === 204) return null
+  if (as === 'text') return response.text()
+  if (as === 'blob') return response.blob()
+  return response.json().catch(() => null)
 }
 
 export async function api(path, options = {}) {

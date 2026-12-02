@@ -10,9 +10,15 @@ Scan it with any phone camera and the device's page opens:
 The label sheet is a plain HTML page sized for A4 label sheets (3 x 7 labels
 of 63.5 x 38.1 mm, a very common size), so it prints from any browser.
 """
+import io
+
 import segno
 from django.template.loader import render_to_string
 from django.utils import timezone
+
+# Always draw the light squares in white. segno leaves them transparent by
+# default, which turns a QR code unreadable on a dark background.
+COLORS = {"dark": "#000", "light": "#fff"}
 
 
 def make_qr(device):
@@ -21,12 +27,19 @@ def make_qr(device):
 
 
 def qr_svg(device) -> str:
-    return make_qr(device).svg_inline(scale=4, border=2)
+    """A standalone SVG image file. It MUST declare the SVG namespace (xmlns):
+    browsers forgive a missing one inside an HTML page, but not in an image file."""
+    buffer = io.BytesIO()
+    make_qr(device).save(
+        buffer, kind="svg", scale=4, border=2, xmldecl=False, svgns=True, **COLORS
+    )
+    return buffer.getvalue().decode()
 
 
 def render_label_sheet(devices) -> str:
     labels = [
-        {"device": device, "qr_data_uri": make_qr(device).svg_data_uri(scale=3, border=1)}
+        {"device": device,
+         "qr_data_uri": make_qr(device).svg_data_uri(scale=3, border=1, **COLORS)}
         for device in devices
     ]
     return render_to_string(

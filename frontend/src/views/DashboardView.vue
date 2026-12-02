@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onUnmounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import DeviceTile from '../components/DeviceTile.vue'
 import StatusSummary from '../components/StatusSummary.vue'
@@ -62,7 +63,15 @@ const connectionText = {
     <div v-else-if="visible.length === 0" class="empty-state">No devices match this filter.</div>
 
     <div v-else class="grid">
-      <DeviceTile v-for="device in visible" :key="device.id" :device="device" :now="now" />
+      <RouterLink
+        v-for="device in visible"
+        :key="device.id"
+        :to="{ name: 'device', params: { id: device.id } }"
+        class="tile-link"
+        :aria-label="`Open ${device.hostname}`"
+      >
+        <DeviceTile :device="device" :now="now" />
+      </RouterLink>
     </div>
   </section>
 </template>
