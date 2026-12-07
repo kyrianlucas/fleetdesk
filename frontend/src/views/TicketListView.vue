@@ -8,6 +8,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { api } from '../api'
+import PagerBar from '../components/PagerBar.vue'
 import TicketBadges from '../components/TicketBadges.vue'
 import { useAuthStore } from '../stores/auth'
 import { timeAgo } from '../utils/devices'
@@ -27,35 +28,45 @@ const STAFF_VIEWS = [
 
 const view = ref(auth.isTech ? 'open' : 'all')
 const search = ref('')
-const tickets = ref([])
+const tickets = ref([]) // the current page
+const count = ref(0) // tickets on all pages together
+const page = ref(1)
 const loading = ref(true)
 const error = ref('')
 
 const params = computed(() => {
   const base = auth.isTech ? STAFF_VIEWS.find((v) => v.key === view.value).params : {}
   const text = search.value.trim()
-  return text ? { ...base, search: text } : base
+  const withSearch = text ? { ...base, search: text } : base
+  return page.value > 1 ? { ...withSearch, page: String(page.value) } : withSearch
 })
 
 async function load() {
   error.value = ''
   try {
     const query = new URLSearchParams(params.value).toString()
-    tickets.value = await api(`/api/tickets/${query ? `?${query}` : ''}`)
+    const data = await api(`/api/tickets/${query ? `?${query}` : ''}`)
+    tickets.value = data.results
+    count.value = data.count
   } catch (e) {
+    if (e.status === 404 && page.value > 1) {
+      page.value = 1 // the page we were on no longer exists (tickets were closed)
+      return
+    }
     error.value = e.message
   } finally {
     loading.value = false
   }
 }
 
-// Reload when a filter changes (search waits until typing pauses).
+// Reload when a filter changes (search waits until typing pauses); start again at page 1.
 let searchTimer = null
-watch(view, load)
+watch(view, () => (page.value === 1 ? load() : (page.value = 1)))
 watch(search, () => {
   clearTimeout(searchTimer)
-  searchTimer = setTimeout(load, 300)
+  searchTimer = setTimeout(() => (page.value === 1 ? load() : (page.value = 1)), 300)
 })
+watch(page, load)
 load()
 
 // Keep the queue fresh: reload every 30s, and tick the SLA countdowns every 15s.
@@ -153,5 +164,6 @@ function open(ticket) {
       </tbody>
     </table>
     </div>
+    <PagerBar v-if="!loading" :page="page" :count="count" @change="page = $event" />
   </section>
 </template>

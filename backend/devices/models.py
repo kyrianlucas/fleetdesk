@@ -254,6 +254,8 @@ class HealthSnapshot(models.Model):
             # Alert rules look at "what arrived in the last N minutes" by SERVER time
             # (agents' clocks can be wrong).
             models.Index(fields=["device", "-received_at"]),
+            # The hourly clean-up looks for "older than 30 days" across ALL devices.
+            models.Index(fields=["received_at"]),
         ]
 
     def __str__(self):

@@ -13,13 +13,18 @@ from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
 from alerts.engine import run_alert_rules
-from devices.tasks import check_offline_devices
+from devices.tasks import check_offline_devices, prune_old_snapshots
 
 log = logging.getLogger(__name__)
 
+PRUNE_EVERY_SECONDS = 3600  # deleting old health reports: once an hour is plenty
+
 
 class Command(BaseCommand):
-    help = "Run FleetDesk's periodic jobs (offline detection, automatic tickets)."
+    help = "Run FleetDesk's periodic jobs (offline detection, automatic tickets, clean-up)."
+
+    _last_prune = None  # time.monotonic() of the last clean-up (None = not yet)
+    clock = staticmethod(time.monotonic)
 
     def add_arguments(self, parser):
         parser.add_argument("--once", action="store_true", help="Run one round and exit")
@@ -38,7 +43,7 @@ class Command(BaseCommand):
     def run_jobs(self):
         # Each job is protected separately: if one fails (e.g. database
         # restarting), the others still run, and the scheduler keeps going.
-        for job in (self.job_offline_devices, self.job_alert_rules):
+        for job in (self.job_offline_devices, self.job_alert_rules, self.job_prune_snapshots):
             try:
                 job()
             except Exception:
@@ -59,3 +64,12 @@ class Command(BaseCommand):
             )
         for incident in result.cleared:
             self.stdout.write(f"Cleared: {incident.rule} on {incident.device}")
+
+    def job_prune_snapshots(self):
+        now = self.clock()
+        if self._last_prune is not None and now - self._last_prune < PRUNE_EVERY_SECONDS:
+            return  # this runs every minute, but only needs to clean up hourly
+        self._last_prune = now
+        deleted = prune_old_snapshots()
+        if deleted:
+            self.stdout.write(f"Deleted {deleted} old health report(s)")

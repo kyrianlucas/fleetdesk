@@ -52,7 +52,7 @@ def test_api_shows_status_and_reasons(
     _, key = device_and_key
     agent_client(key).post(CHECKIN, {**snapshot_payload, "cpu_percent": 97}, format="json")
 
-    row = client_for(make_user("technician")).get(reverse("device-list")).json()[0]
+    row = client_for(make_user("technician")).get(reverse("device-list")).json()["results"][0]
 
     assert row["status"] == "yellow"
     assert row["status_reasons"][0]["code"] == "cpu_high"
@@ -104,7 +104,7 @@ def test_status_filter_and_summary(client_for, make_user):
 
     client = client_for(make_user("technician"))
 
-    reds = client.get(reverse("device-list"), {"status": "red"}).json()
+    reds = client.get(reverse("device-list"), {"status": "red"}).json()["results"]
     assert [d["hostname"] for d in reds] == ["D"]
 
     summary = client.get(reverse("device-summary")).json()

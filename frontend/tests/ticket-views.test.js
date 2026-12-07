@@ -53,6 +53,11 @@ function serve(routes) {
   })
 }
 
+/** A paged list answer, the way the API returns lists now. */
+function page(results) {
+  return { count: results.length, next: null, previous: null, results }
+}
+
 let router
 
 async function mountAs(user, component, path) {
@@ -80,7 +85,7 @@ afterEach(() => vi.useRealTimers())
 
 describe('TicketListView', () => {
   it('teachers see "My tickets" without the staff filters', async () => {
-    serve({ 'GET /api/tickets/': [ticket()] })
+    serve({ 'GET /api/tickets/': page([ticket()]) })
     const wrapper = await mountAs(TEACHER, TicketListView, '/tickets')
 
     expect(wrapper.find('h1').text()).toBe('My tickets')
@@ -90,7 +95,7 @@ describe('TicketListView', () => {
   })
 
   it('staff start on the open queue, most urgent first', async () => {
-    serve({ 'GET /api/tickets/?open=true&ordering=sla': [ticket()] })
+    serve({ 'GET /api/tickets/?open=true&ordering=sla': page([ticket()]) })
     const wrapper = await mountAs(TECH, TicketListView, '/tickets')
 
     expect(wrapper.find('h1').text()).toBe('Helpdesk queue')
@@ -100,8 +105,8 @@ describe('TicketListView', () => {
 
   it('switching to "Assigned to me" asks the API for exactly that', async () => {
     serve({
-      'GET /api/tickets/?open=true&ordering=sla': [],
-      'GET /api/tickets/?open=true&assignee=me&ordering=sla': [ticket({ title: 'Mine' })],
+      'GET /api/tickets/?open=true&ordering=sla': page([]),
+      'GET /api/tickets/?open=true&assignee=me&ordering=sla': page([ticket({ title: 'Mine' })]),
     })
     const wrapper = await mountAs(TECH, TicketListView, '/tickets')
 
@@ -115,8 +120,8 @@ describe('TicketListView', () => {
   it('searches after typing pauses', async () => {
     vi.useFakeTimers()
     serve({
-      'GET /api/tickets/': [],
-      'GET /api/tickets/?search=FD-42': [ticket({ title: 'Found it' })],
+      'GET /api/tickets/': page([]),
+      'GET /api/tickets/?search=FD-42': page([ticket({ title: 'Found it' })]),
     })
     const wrapper = await mountAs(TEACHER, TicketListView, '/tickets')
 
@@ -128,7 +133,7 @@ describe('TicketListView', () => {
   })
 
   it('marks tickets created by monitoring', async () => {
-    serve({ 'GET /api/tickets/?open=true&ordering=sla': [ticket({ source: 'automatic', requester: null })] })
+    serve({ 'GET /api/tickets/?open=true&ordering=sla': page([ticket({ source: 'automatic', requester: null })]) })
     const wrapper = await mountAs(TECH, TicketListView, '/tickets')
     expect(wrapper.find('.auto-tag').exists()).toBe(true)
     expect(wrapper.text()).toContain('Monitoring')
@@ -173,7 +178,7 @@ describe('NewTicketView', () => {
   it('a technician can log a ticket for someone else with a priority', async () => {
     let sent = null
     serve({
-      'GET /api/devices/': [],
+      'GET /api/devices/?active=true&page_size=200': page([]),
       'GET /api/users/': [{ id: 3, username: 'dana', first_name: 'Dana', last_name: 'Jones', is_active: true }],
       'POST /api/tickets/': (options) => {
         sent = options.body

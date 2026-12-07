@@ -28,6 +28,11 @@ function serve(routes) {
   })
 }
 
+/** A paged list answer, the way the API returns lists now. */
+function page(results) {
+  return { count: results.length, next: null, previous: null, results }
+}
+
 let router
 async function mountAs(user, component, path) {
   setActivePinia(createPinia())
@@ -56,10 +61,10 @@ function staffRoutes(overrides = {}) {
       status_reasons: [{ code: 'disk_critical', level: 'red', message: 'Disk 95% full (red at 90%)' }],
     }),
     [`GET /api/devices/${ID}/snapshots/?hours=1`]: [],
-    [`GET /api/tickets/?device=${ID}`]: [
+    [`GET /api/tickets/?device=${ID}`]: page([
       { id: 5, reference: 'FD-00005', title: 'Disk almost full: LIB-PC-07', status: 'new', priority: 'p2',
         sla: { state: 'on_track', due_at: new Date(Date.now() + 3600e3).toISOString(), target_hours: 8 } },
-    ],
+    ]),
     [`GET /api/devices/${ID}/qr/`]: new Blob(['<svg/>'], { type: 'image/svg+xml' }),
     'GET /api/users/': [{ id: 3, username: 'dana', first_name: 'Dana', last_name: 'Jones', is_active: true }],
     ...overrides,
@@ -217,7 +222,7 @@ describe('DeviceView for teachers (QR scan)', () => {
   it('shows the device and a big "report a problem" button with the device filled in', async () => {
     serve({
       [`GET /api/devices/${ID}/scan/`]: { id: ID, hostname: 'LIB-PC-07', location: 'Library', asset_tag: 'SD-00123' },
-      [`GET /api/tickets/?device=${ID}&open=true`]: [{ id: 9, reference: 'FD-00009', title: 'Slow' }],
+      [`GET /api/tickets/?device=${ID}&open=true`]: page([{ id: 9, reference: 'FD-00009', title: 'Slow' }]),
     })
     const wrapper = await mountAs(TEACHER, DeviceView, `/devices/${ID}`)
 
@@ -244,9 +249,10 @@ describe('DeviceListView', () => {
     device({ id: 'b', hostname: 'LIB-PC-02', assigned_to: { full_name: 'Dana Jones' } }),
     device({ id: 'c', hostname: 'OLD-PC', is_active: false, assigned_to: null }),
   ]
+  const active = rows.filter((d) => d.is_active)
 
   it('lists active devices; revoked ones only when asked', async () => {
-    serve({ 'GET /api/devices/': rows })
+    serve({ 'GET /api/devices/?active=true': page(active), 'GET /api/devices/': page(rows) })
     const wrapper = await mountAs(TECH, DeviceListView, '/devices')
 
     expect(wrapper.text()).toContain('LIB-PC-01')
@@ -260,7 +266,7 @@ describe('DeviceListView', () => {
   })
 
   it('select all + print sends exactly the active devices', async () => {
-    serve({ 'GET /api/devices/': rows, 'GET /api/devices/labels/?ids=a%2Cb': '<html/>' })
+    serve({ 'GET /api/devices/?active=true': page(active), 'GET /api/devices/labels/?ids=a%2Cb': '<html/>' })
     const fakeTab = { document: { open: vi.fn(), write: vi.fn(), close: vi.fn() }, close: vi.fn() }
     vi.spyOn(window, 'open').mockReturnValue(fakeTab)
     const wrapper = await mountAs(TECH, DeviceListView, '/devices')
@@ -277,7 +283,7 @@ describe('DeviceListView', () => {
   })
 
   it('tells the user when the browser blocks the new tab', async () => {
-    serve({ 'GET /api/devices/': rows })
+    serve({ 'GET /api/devices/?active=true': page(active), 'GET /api/devices/': page(rows) })
     vi.spyOn(window, 'open').mockReturnValue(null)
     const wrapper = await mountAs(TECH, DeviceListView, '/devices')
 

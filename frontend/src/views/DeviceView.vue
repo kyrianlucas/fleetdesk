@@ -25,7 +25,7 @@ async function loadForEndUser() {
   try {
     scanned.value = await api(`/api/devices/${route.params.id}/scan/`)
     const mine = await api(`/api/tickets/?device=${route.params.id}&open=true`)
-    myTickets.value = mine
+    myTickets.value = mine.results
   } catch (e) {
     if (e.status === 404 || e.status === 400) notFound.value = true
   }

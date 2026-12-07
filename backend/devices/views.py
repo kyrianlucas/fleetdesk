@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.permissions import IsAdminRole, IsTechnician
+from core.pagination import StandardPagination
 
 from .authentication import DeviceKeyAuthentication, DeviceRateThrottle, IsDevice
 from .keys import hash_key
@@ -181,9 +182,12 @@ class DeviceViewSet(
       ?assigned_to=me | none | <user id>
       ?search=LIB          hostname, serial number or asset tag contains...
       ?warranty=expiring   warranty ends within 90 days (or already ended)
+      ?active=true|false   only active / only revoked devices
+    Lists come in pages: ?page=2&page_size=50 (see core/pagination.py).
     """
 
     http_method_names = ["get", "post", "patch", "head", "options"]
+    pagination_class = StandardPagination  # ?page=2&page_size=50 (the dashboard uses the WebSocket)
     # Technicians by default. Single actions loosen (scan, mine) or tighten
     # (revoke) this with their own permission_classes.
     permission_classes = [IsTechnician]
@@ -219,6 +223,8 @@ class DeviceViewSet(
         if params.get("warranty") == "expiring":
             soon = timezone.localdate() + timedelta(days=90)
             queryset = queryset.filter(warranty_expires__lte=soon).order_by("warranty_expires")
+        if params.get("active") in ("true", "false"):
+            queryset = queryset.filter(is_active=params["active"] == "true")
         return queryset
 
     def update(self, request, *args, **kwargs):

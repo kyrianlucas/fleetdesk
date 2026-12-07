@@ -77,7 +77,7 @@ def test_end_users_only_see_their_own_tickets(client_for, make_ticket, teacher, 
     theirs = make_ticket(requester=other_teacher, title="Theirs")
     client = client_for(teacher)
 
-    titles = [t["title"] for t in client.get(LIST).json()]
+    titles = [t["title"] for t in client.get(LIST).json()["results"]]
     assert titles == ["Mine"]
     assert client.get(detail(mine)).status_code == 200
     assert client.get(detail(theirs)).status_code == 404  # not even "forbidden"
@@ -87,7 +87,7 @@ def test_end_users_only_see_their_own_tickets(client_for, make_ticket, teacher, 
 def test_technicians_see_every_ticket(client_for, make_ticket, tech, teacher, other_teacher):
     make_ticket(requester=teacher)
     make_ticket(requester=other_teacher)
-    assert len(client_for(tech).get(LIST).json()) == 2
+    assert len(client_for(tech).get(LIST).json()["results"]) == 2
 
 
 @pytest.mark.django_db
@@ -101,7 +101,7 @@ def test_filters(client_for, make_ticket, tech, teacher, clock):
     client = client_for(tech)
 
     def titles(**params):
-        return sorted(t["title"] for t in client.get(LIST, params).json())
+        return sorted(t["title"] for t in client.get(LIST, params).json()["results"])
 
     assert titles(assignee="me") == ["assigned to me"]
     assert titles(assignee="none") == ["done", "old P1"]
@@ -119,7 +119,7 @@ def test_search_by_text_or_ticket_number(client_for, make_ticket, tech, teacher)
     client = client_for(tech)
 
     def titles(search):
-        return sorted(t["title"] for t in client.get(LIST, {"search": search}).json())
+        return sorted(t["title"] for t in client.get(LIST, {"search": search}).json()["results"])
 
     assert titles("printer") == ["Printer jammed in room 4", "Wi-Fi slow"]  # title + description
     assert titles(printer.reference) == ["Printer jammed in room 4"]  # "FD-0000x"
@@ -132,15 +132,15 @@ def test_filter_by_device(client_for, make_ticket, tech, teacher, device_with_he
     make_ticket(requester=teacher, title="Something else")
     client = client_for(tech)
 
-    rows = client.get(LIST, {"device": str(device_with_health.pk)}).json()
+    rows = client.get(LIST, {"device": str(device_with_health.pk)}).json()["results"]
     assert [t["title"] for t in rows] == ["About ROOM12"]
-    assert client.get(LIST, {"device": "not-a-uuid"}).json() == []
+    assert client.get(LIST, {"device": "not-a-uuid"}).json()["results"] == []
 
 
 @pytest.mark.django_db
 def test_search_never_shows_other_peoples_tickets(client_for, make_ticket, teacher, other_teacher):
     theirs = make_ticket(requester=other_teacher, title="Secret printer issue")
-    results = client_for(teacher).get(LIST, {"search": str(theirs.pk)}).json()
+    results = client_for(teacher).get(LIST, {"search": str(theirs.pk)}).json()["results"]
     assert results == []
 
 

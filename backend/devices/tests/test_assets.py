@@ -158,7 +158,7 @@ def test_asset_filters(client_for, make_user):
     client = client_for(tech)
 
     def hostnames(**params):
-        return [d["hostname"] for d in client.get(reverse("device-list"), params).json()]
+        return [d["hostname"] for d in client.get(reverse("device-list"), params).json()["results"]]
 
     assert hostnames(location="LIBRARY") == ["LIB-PC-01", "LIB-PC-02"]  # case-insensitive
     assert hostnames(assigned_to="me") == ["LIB-PC-01"]

@@ -45,7 +45,10 @@ async function loadHistory() {
 }
 
 async function loadTickets() {
-  tickets.value = await api(`/api/tickets/?device=${props.deviceId}`).catch(() => [])
+  // The newest 50 tickets for this device (the list is paged).
+  tickets.value = await api(`/api/tickets/?device=${props.deviceId}`)
+    .then((data) => data.results)
+    .catch(() => [])
 }
 
 async function loadQr() {

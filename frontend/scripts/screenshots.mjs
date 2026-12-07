@@ -116,8 +116,9 @@ try {
     }).then((r) => r.json())
     sessionStorage.setItem('fleetdesk.refresh', tokens.refresh)
     const auth = { Authorization: `Bearer ${tokens.access}` }
-    const devices = await fetch('/api/devices/', { headers: auth }).then((r) => r.json())
-    const ids = devices.slice(0, 12).map((d) => d.id).join(',')
+    const page = await fetch('/api/devices/?active=true&page_size=12', { headers: auth })
+      .then((r) => r.json())
+    const ids = page.results.map((d) => d.id).join(',')
     const html = await fetch(`/api/devices/labels/?ids=${ids}`, { headers: auth }).then((r) => r.text())
     document.open()
     document.write(html)

@@ -15,6 +15,8 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
+from core.pagination import StandardPagination
+
 from . import services
 from .models import Ticket
 from .serializers import (
@@ -42,6 +44,7 @@ class TicketViewSet(
     viewsets.GenericViewSet,
 ):
     http_method_names = ["get", "post", "patch", "head", "options"]  # no PUT, no DELETE
+    pagination_class = StandardPagination  # ?page=2&page_size=50
 
     def get_queryset(self):
         user = self.request.user

@@ -76,7 +76,7 @@ def test_technician_sees_devices_with_latest_health_but_no_secrets(
     response = client_for(make_user("technician")).get(DEVICES_URL)
 
     assert response.status_code == 200
-    row = response.json()[0]
+    row = response.json()["results"][0]
     assert row["hostname"] == "LIB-PC-01"
     assert row["latest_snapshot"]["disk_percent"] == 72.4
     assert "key_hash" not in row

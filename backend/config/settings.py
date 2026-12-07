@@ -145,6 +145,10 @@ TICKET_SLA_HOURS = {
     "p4": env.float("SLA_P4_HOURS", default=72),
 }
 
+# Health reports older than this are deleted (once an hour, by the scheduler).
+# 50 devices send ~144,000 reports a day; the history chart shows at most 7 days.
+SNAPSHOT_RETENTION_DAYS = env.int("SNAPSHOT_RETENTION_DAYS", default=30)
+
 # How often the scheduler looks for devices that went silent.
 SCHEDULER_INTERVAL_SECONDS = env.int("SCHEDULER_INTERVAL_SECONDS", default=60)
 

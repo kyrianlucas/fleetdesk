@@ -6,7 +6,7 @@
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
 ![Django](https://img.shields.io/badge/Django-5.2-092E20?logo=django&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-430-brightgreen)
+![Tests](https://img.shields.io/badge/tests-445-brightgreen)
 
 A small Python agent on every computer reports its health every 30 seconds. A live dashboard shows each device as **green, yellow or red**. When something goes wrong (a disk almost full, a computer offline for a day) FleetDesk **opens a helpdesk ticket by itself**. Teachers and staff can report problems too, even by scanning the **QR code label** on a computer.
 
@@ -33,7 +33,7 @@ FleetDesk joins the three together. Monitoring feeds the helpdesk, every ticket 
 - **Live dashboard** over WebSockets (Django Channels + Redis). Every check-in updates the screen instantly, with no refreshing.
 - **Green / yellow / red** status with plain-English reasons (*"Disk 94% full (red at 90%)"*). The thresholds can be changed in `.env`.
 - **Offline detection**: a scheduler turns devices red when they stop checking in.
-- **Health history chart** (1 hour / 24 hours / 7 days) on each device's page.
+- **Health history chart** (1 hour / 24 hours / 7 days) on each device's page. Health reports older than 30 days are deleted every hour (configurable), so the database doesn't grow forever; each device's latest report and every ticket's frozen copy are always kept.
 - **Security checks** about once an hour: antivirus on and up to date, firewall, disk encryption (BitLocker / FileVault / LUKS), restart needed for updates, days since the last update. Antivirus is read from Windows Security Center, so a third-party antivirus isn't mistaken for "Defender off", and anything that can't be checked shows as *unknown*, never as a problem.
 
 **Automatic tickets**
@@ -226,8 +226,8 @@ Stop the simulator with `docker compose --profile demo stop simulator`.
 
 | Part | Tests | Command |
 |---|---|---|
-| Backend | 243 | `docker compose run --rm backend pytest` |
-| Frontend | 96 | `cd frontend; npm install; npm test` |
+| Backend | 254 | `docker compose run --rm backend pytest` |
+| Frontend | 100 | `cd frontend; npm install; npm test` |
 | Agent + simulator | 91 | `cd agent; pip install -e ".[dev]"; pytest` |
 
 Every push runs all of them on GitHub Actions, including the agent on **Windows, macOS and Linux**. The tests use fake clocks, fake servers, a fake WebSocket and fake `psutil` data, so they are fast and give the same result every time. A few deliberately use the real machine, to prove the agent really works on each OS.
@@ -245,6 +245,8 @@ Every push runs all of them on GitHub Actions, including the agent on **Windows,
 | `/api/enrollment-tokens/`, `/api/users/` (write), `/api/alert-rules/` (write) | admins | Administration |
 | `ws://…/ws/dashboard/` | technicians | Live device updates |
 | `GET /api/health/` | public | Health check for monitoring |
+
+The ticket and device lists come in pages: `?page=2&page_size=50` (at most 200 per page), answered as `{count, next, previous, results}`.
 
 ## Project structure
 
@@ -274,8 +276,8 @@ The project was built in small phases, one commit each: skeleton → users and r
 - **Sign in with the school's accounts** (Microsoft Entra ID or Google Workspace) instead of separate passwords.
 - **Notifications:** email or Teams messages for P1 tickets and SLA breaches.
 - **Business-hours SLAs:** the SLA clock currently counts 24/7. Schools usually measure school hours.
-- **Data retention:** delete health reports older than e.g. 30 days. One device sends about 2,880 reports a day.
 - **Scaling the scheduler:** move background jobs to Celery Beat once one scheduler process isn't enough.
-- **Pagination and CSV import/export** for large fleets, plus assets without an agent (printers, projectors).
+- **CSV import/export** of the inventory, plus assets without an agent (printers, projectors).
+- **A paged live dashboard:** the dashboard's WebSocket still sends every device at once, which is fine for hundreds of devices but not tens of thousands.
 - **Asset history** (who had this laptop, when it moved rooms) and a proper re-enrollment flow for reinstalled computers.
 - **Live ticket updates** over the same WebSocket, and editing alert rules in the web app (today: API and Django admin).

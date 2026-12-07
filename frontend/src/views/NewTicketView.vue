@@ -36,11 +36,12 @@ const prefilled = ref(null)
 onMounted(async () => {
   try {
     if (auth.isTech) {
-      const [allDevices, users] = await Promise.all([
-        api('/api/devices/'),
+      const [activeDevices, users] = await Promise.all([
+        // The list is paged; 200 (the maximum page) is plenty for a drop-down.
+        api('/api/devices/?active=true&page_size=200'),
         api('/api/users/'),
       ])
-      devices.value = allDevices.filter((d) => d.is_active)
+      devices.value = activeDevices.results
       people.value = users.filter((u) => u.is_active)
     } else {
       devices.value = await api('/api/devices/mine/')

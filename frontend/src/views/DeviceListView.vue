@@ -7,26 +7,34 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { api } from '../api'
+import PagerBar from '../components/PagerBar.vue'
 import { openLabelSheet } from '../labels'
 import { STATUS_LABEL, timeAgo } from '../utils/devices'
 
 const router = useRouter()
 
-const devices = ref([])
+const devices = ref([]) // the current page
+const count = ref(0) // devices on all pages together
+const page = ref(1)
 const loading = ref(true)
 const error = ref('')
 const search = ref('')
 const warrantyOnly = ref(false)
 const showRevoked = ref(false)
-const selected = ref(new Set())
+const selected = ref(new Set()) // kept across pages, so you can print labels from several
 
 async function load() {
   error.value = ''
   const params = new URLSearchParams()
   if (search.value.trim()) params.set('search', search.value.trim())
   if (warrantyOnly.value) params.set('warranty', 'expiring')
+  // The server filters revoked devices out (filtering in the browser would only see one page).
+  if (!showRevoked.value) params.set('active', 'true')
+  if (page.value > 1) params.set('page', String(page.value))
   try {
-    devices.value = await api(`/api/devices/${params.size ? `?${params}` : ''}`)
+    const data = await api(`/api/devices/${params.size ? `?${params}` : ''}`)
+    devices.value = data.results
+    count.value = data.count
   } catch (e) {
     error.value = e.message
   } finally {
@@ -34,15 +42,21 @@ async function load() {
   }
 }
 
+function restart() {
+  if (page.value === 1) load()
+  else page.value = 1 // the page watcher reloads
+}
+
 let searchTimer = null
 watch(search, () => {
   clearTimeout(searchTimer)
-  searchTimer = setTimeout(load, 300)
+  searchTimer = setTimeout(restart, 300)
 })
-watch(warrantyOnly, load)
+watch([warrantyOnly, showRevoked], restart)
+watch(page, load)
 load()
 
-const visible = computed(() => devices.value.filter((d) => showRevoked.value || d.is_active))
+const visible = computed(() => devices.value)
 const printable = computed(() => visible.value.filter((d) => d.is_active))
 const allSelected = computed(
   () => printable.value.length > 0 && printable.value.every((d) => selected.value.has(d.id)),
@@ -53,8 +67,14 @@ function toggle(id) {
   next.has(id) ? next.delete(id) : next.add(id)
   selected.value = next
 }
+/** Select or unselect everything on THIS page (selections on other pages are kept). */
 function toggleAll() {
-  selected.value = allSelected.value ? new Set() : new Set(printable.value.map((d) => d.id))
+  const next = new Set(selected.value)
+  for (const d of printable.value) {
+    if (allSelected.value) next.delete(d.id)
+    else next.add(d.id)
+  }
+  selected.value = next
 }
 
 async function printSelected() {
@@ -101,7 +121,7 @@ function warrantyState(device) {
         <thead>
           <tr>
             <th class="check-col">
-              <input type="checkbox" :checked="allSelected" aria-label="Select all devices" @change="toggleAll" />
+              <input type="checkbox" :checked="allSelected" aria-label="Select all devices on this page" @change="toggleAll" />
             </th>
             <th>Device</th>
             <th>Status</th>
@@ -143,5 +163,6 @@ function warrantyState(device) {
         </tbody>
       </table>
     </div>
+    <PagerBar v-if="!loading" :page="page" :count="count" @change="page = $event" />
   </section>
 </template>
