@@ -90,6 +90,14 @@ describe('HealthChart', () => {
     expect(wrapper.findAll('table tbody tr')).toHaveLength(3) // screen-reader table
   })
 
+  it('hides the screen-reader table inside a wrapper, so it cannot stretch the page', () => {
+    // A <table> ignores "height: 1px", so the hiding class must sit on a wrapper div.
+    const wrapper = mount(HealthChart, { props: { points } })
+    const table = wrapper.find('table')
+    expect(table.classes()).not.toContain('sr-only')
+    expect(table.element.parentElement.classList.contains('sr-only')).toBe(true)
+  })
+
   it('shows a tooltip with all three values on hover', async () => {
     const wrapper = mount(HealthChart, { props: { points } })
     const svg = wrapper.find('svg')

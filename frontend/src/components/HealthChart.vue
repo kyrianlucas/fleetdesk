@@ -153,8 +153,11 @@ const tooltipFlip = computed(() => hovered.value && x(hovered.value.t) > W * 0.6
       </div>
     </div>
 
-    <!-- The same data as a table, for screen readers. -->
-    <table class="sr-only">
+    <!-- The same data as a table, for screen readers. The hiding goes on a wrapper
+         div: a <table> ignores the 1px height and would stretch the page (found in a
+         screenshot: hundreds of pixels of empty space under the device page). -->
+    <div class="sr-only">
+    <table>
       <caption>Health history</caption>
       <thead><tr><th>Time</th><th v-for="s in SERIES" :key="s.key">{{ s.label }}</th></tr></thead>
       <tbody>
@@ -164,6 +167,7 @@ const tooltipFlip = computed(() => hovered.value && x(hovered.value.t) > W * 0.6
         </tr>
       </tbody>
     </table>
+    </div>
   </div>
 </template>
 
