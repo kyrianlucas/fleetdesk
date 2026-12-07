@@ -46,7 +46,7 @@ def test_reports_match_the_server_api_and_stay_in_range():
     for device in build_fleet(50):
         for t in range(0, 600, 30):
             report = device.snapshot(float(t))
-            assert set(report) == SERVER_CHECKIN_FIELDS - {"collected_at"}
+            assert set(report) == (SERVER_CHECKIN_FIELDS - {"collected_at"}) | {"security"}
             for field in ("cpu_percent", "ram_percent", "disk_percent"):
                 assert 0 <= report[field] <= 100
 
@@ -67,6 +67,15 @@ def test_filling_disk_crosses_90_percent_within_minutes():
     for t in range(30, 30 * 30, 30):  # 15 minutes of check-ins
         last = device.snapshot(t)["disk_percent"]
     assert first < 90 <= last
+
+
+def test_a_few_devices_have_security_problems():
+    by_name = {d.hostname: d.security for d in build_fleet(50)}
+    assert by_name["OFFICE-PC-02"]["antivirus_enabled"] is False
+    assert by_name["TCH-LAPTOP-04"]["disk_encrypted"] is False
+    assert by_name["LAB2-PC-02"]["days_since_update"] == 47
+    assert by_name["LIB-PC-01"]["antivirus_enabled"] is True  # most are fine
+    assert by_name["ART-MAC-01"]["antivirus_enabled"] is None  # can't check on macOS
 
 
 def test_dead_device_stops_after_two_minutes():

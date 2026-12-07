@@ -12,6 +12,7 @@ import { useAuthStore } from '../stores/auth'
 import { STATUS_LABEL, formatUptime, metricLevel, timeAgo } from '../utils/devices'
 import HealthChart from './HealthChart.vue'
 import MetricBar from './MetricBar.vue'
+import SecurityCard from './SecurityCard.vue'
 import TicketBadges from './TicketBadges.vue'
 
 const props = defineProps({ deviceId: { type: String, required: true } })
@@ -196,6 +197,8 @@ async function revoke() {
             <div><dt>Enrolled</dt><dd>{{ new Date(device.enrolled_at).toLocaleDateString() }}</dd></div>
           </dl>
         </article>
+
+        <SecurityCard :security="device.security" :now="now" />
 
         <article class="card">
           <div class="card-head">

@@ -113,8 +113,12 @@ class CheckinView(APIView):
         device = request.auth
         serializer = CheckinSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        # Security answers belong to the device, not to this one health report.
+        security = serializer.validated_data.pop("security", None)
+        if security is not None:
+            security.pop("checked_at", None)
         snapshot = serializer.save(device=device)
-        device.record_checkin(snapshot)
+        device.record_checkin(snapshot, security=security)
         # on_commit: only announce it once it's really saved in the database.
         transaction.on_commit(lambda: broadcast_device(device))
         return Response(

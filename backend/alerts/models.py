@@ -23,13 +23,21 @@ class AlertRule(models.Model):
         CPU = "cpu_percent", "CPU usage (%)"
         RAM = "ram_percent", "RAM usage (%)"
         OFFLINE = "offline_hours", "Offline for (hours)"
+        # Security checks (from the agent, about once an hour):
+        ANTIVIRUS_OFF = "antivirus_off", "Antivirus turned off"
+        NOT_ENCRYPTED = "not_encrypted", "Disk not encrypted"
+        UPDATES_OVERDUE = "days_since_update", "Days since last update"
 
     PERCENT_METRICS = [Metric.DISK, Metric.CPU, Metric.RAM]
+    # Yes/no checks: they have no threshold and no "sustained" time.
+    YES_NO_METRICS = [Metric.ANTIVIRUS_OFF, Metric.NOT_ENCRYPTED]
 
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True, help_text="Copied into the ticket: what to check")
     metric = models.CharField(max_length=20, choices=Metric.choices)
-    threshold = models.FloatField(help_text="A percentage, or hours for 'offline'")
+    threshold = models.FloatField(
+        default=0, help_text="A percentage, hours (offline) or days (updates); unused for yes/no"
+    )
     # CPU often spikes for a few seconds (opening a browser, a Windows update).
     # "Sustained" means: only alert if it stayed high the whole time.
     sustained_minutes = models.PositiveIntegerField(
@@ -58,6 +66,10 @@ class AlertRule(models.Model):
         """e.g. 'Disk usage >= 90% for 15 minutes' or 'No check-in for 24 hours'."""
         if self.metric == self.Metric.OFFLINE:
             return f"No check-in for {human_duration(int(self.threshold * 3600))}"
+        if self.metric in self.YES_NO_METRICS:
+            return self.Metric(self.metric).label
+        if self.metric == self.Metric.UPDATES_OVERDUE:
+            return f"No updates installed for {self.threshold:g}+ days"
         label = self.Metric(self.metric).label.replace(" (%)", "")
         text = f"{label} >= {self.threshold:g}%"
         if self.sustained_minutes:

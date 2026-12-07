@@ -132,6 +132,8 @@ HEALTH_THRESHOLDS = {
     "disk_critical": env.float("HEALTH_DISK_CRITICAL", default=90),
     # Red if no check-in for this long (4 missed check-ins at 30s each).
     "offline_after_seconds": env.int("HEALTH_OFFLINE_AFTER_SECONDS", default=120),
+    # Yellow when no operating-system update was installed for longer than this.
+    "update_max_days": env.int("HEALTH_UPDATE_MAX_DAYS", default=30),
 }
 
 # --- Helpdesk SLA targets (hours to resolve, per priority) ---------------

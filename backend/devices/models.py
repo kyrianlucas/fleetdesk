@@ -127,6 +127,26 @@ class Device(models.Model):
     warranty_expires = models.DateField(null=True, blank=True)
     notes = models.TextField(blank=True)
 
+    # --- Security checks (sent by the agent about once an hour) ------------
+    # True/False, or empty (None) = "couldn't check" (e.g. not possible on this OS).
+    # Kept on the device (latest answer), not on every health report: they change rarely.
+    antivirus_enabled = models.BooleanField(null=True, blank=True)
+    antivirus_up_to_date = models.BooleanField(null=True, blank=True)
+    firewall_enabled = models.BooleanField(null=True, blank=True)
+    disk_encrypted = models.BooleanField(null=True, blank=True)
+    reboot_pending = models.BooleanField(null=True, blank=True)
+    days_since_update = models.PositiveIntegerField(null=True, blank=True)
+    security_checked_at = models.DateTimeField(null=True, blank=True)
+
+    SECURITY_FIELDS = (
+        "antivirus_enabled",
+        "antivirus_up_to_date",
+        "firewall_enabled",
+        "disk_encrypted",
+        "reboot_pending",
+        "days_since_update",
+    )
+
     class Meta:
         ordering = ["hostname"]
         constraints = [
@@ -161,7 +181,7 @@ class Device(models.Model):
         )
         return device, raw
 
-    def record_checkin(self, snapshot: "HealthSnapshot"):
+    def record_checkin(self, snapshot: "HealthSnapshot", security: dict | None = None):
         now = timezone.now()
         self.last_seen_at = now
         self.latest_snapshot = snapshot
@@ -169,8 +189,21 @@ class Device(models.Model):
         if snapshot.os_version:
             self.os_version = snapshot.os_version
             update.append("os_version")
+        if security is not None:
+            # A check the agent didn't answer becomes None ("unknown").
+            for field in self.SECURITY_FIELDS:
+                setattr(self, field, security.get(field))
+            self.security_checked_at = now
+            update += [*self.SECURITY_FIELDS, "security_checked_at"]
         self._apply_status(now, update)
         self.save(update_fields=update)
+
+    @property
+    def security(self) -> dict | None:
+        """The latest security answers, or None if the agent never sent any."""
+        if self.security_checked_at is None:
+            return None
+        return {field: getattr(self, field) for field in self.SECURITY_FIELDS}
 
     def refresh_status(self, now=None) -> bool:
         """Re-check the colour (e.g. to notice it went offline). True if anything changed."""
@@ -182,7 +215,8 @@ class Device(models.Model):
 
     def _apply_status(self, now, update_fields: list) -> bool:
         status, reasons = health.evaluate(
-            last_seen_at=self.last_seen_at, snapshot=self.latest_snapshot, now=now
+            last_seen_at=self.last_seen_at, snapshot=self.latest_snapshot, now=now,
+            security=self.security,
         )
         changed = False
         if status != self.status:

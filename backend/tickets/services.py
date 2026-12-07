@@ -47,6 +47,7 @@ def freeze_device(device) -> dict | None:
         "status": device.status,
         "status_reasons": device.status_reasons,
         "last_seen_at": device.last_seen_at.isoformat() if device.last_seen_at else None,
+        "security": device.security,  # antivirus, encryption, updates... (None if never checked)
         "metrics": None
         if snap is None
         else {

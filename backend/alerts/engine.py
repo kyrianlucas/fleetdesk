@@ -50,6 +50,9 @@ def check_condition(rule: AlertRule, device: Device, now) -> tuple[bool | None, 
     if snapshot is None or device.last_seen_at is None or now - device.last_seen_at > offline_after:
         return None, "No recent data"
 
+    if rule.metric in (*AlertRule.YES_NO_METRICS, AlertRule.Metric.UPDATES_OVERDUE):
+        return check_security(rule, device)
+
     value = getattr(snapshot, rule.metric)
     label = AlertRule.Metric(rule.metric).label.replace(" (%)", "")
     if value < rule.threshold:
@@ -74,6 +77,24 @@ def check_condition(rule: AlertRule, device: Device, now) -> tuple[bool | None, 
         f"for {duration}"
     )
     return True, detail
+
+
+def check_security(rule: AlertRule, device: Device) -> tuple[bool | None, str]:
+    """Security rules. An unanswered check (None) is "can't tell", never a problem."""
+    if rule.metric == AlertRule.Metric.ANTIVIRUS_OFF:
+        value = device.antivirus_enabled
+        if value is None:
+            return None, "Antivirus status unknown"
+        return (not value), "Antivirus is off" if not value else "Antivirus is on"
+    if rule.metric == AlertRule.Metric.NOT_ENCRYPTED:
+        value = device.disk_encrypted
+        if value is None:
+            return None, "Encryption status unknown"
+        return (not value), "Disk is not encrypted" if not value else "Disk is encrypted"
+    days = device.days_since_update
+    if days is None:
+        return None, "Update history unknown"
+    return days >= rule.threshold, f"Last update installed {days} days ago"
 
 
 def run_alert_rules(now=None, rules=None) -> RunResult:

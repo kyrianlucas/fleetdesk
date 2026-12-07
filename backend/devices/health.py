@@ -26,6 +26,7 @@ class Thresholds:
     disk_warn: float = 80
     disk_critical: float = 90
     offline_after_seconds: int = 120
+    update_max_days: int = 30  # yellow when no OS update was installed for longer
 
     @classmethod
     def from_settings(cls) -> "Thresholds":
@@ -45,8 +46,42 @@ def human_duration(seconds: int) -> str:
     return f"{seconds} seconds"
 
 
+def security_reasons(security: dict | None, t: Thresholds) -> list[dict]:
+    """
+    Problems from the agent's security checks. A value of None means "couldn't
+    check" (e.g. needs admin rights, or not possible on this OS) and is never
+    reported as a problem.
+
+      antivirus off                  -> RED (the one a school must never ignore)
+      definitions old, firewall off,
+      disk not encrypted, restart
+      needed, updates overdue        -> YELLOW
+    """
+    if not security:
+        return []
+    reasons = []
+    if security.get("antivirus_enabled") is False:
+        reasons.append(_reason("antivirus_off", RED, "Antivirus protection is off"))
+    elif security.get("antivirus_up_to_date") is False:
+        reasons.append(_reason("antivirus_outdated", YELLOW, "Virus definitions are out of date"))
+    if security.get("firewall_enabled") is False:
+        reasons.append(_reason("firewall_off", YELLOW, "Firewall is off"))
+    if security.get("disk_encrypted") is False:
+        reasons.append(_reason("not_encrypted", YELLOW, "Disk is not encrypted"))
+    if security.get("reboot_pending") is True:
+        reasons.append(_reason("reboot_pending", YELLOW, "Restart needed to finish updates"))
+    days = security.get("days_since_update")
+    if days is not None and days > t.update_max_days:
+        reasons.append(_reason(
+            "updates_overdue", YELLOW,
+            f"No updates installed for {days} days (yellow after {t.update_max_days})",
+        ))
+    return reasons
+
+
 def evaluate(
-    *, last_seen_at: datetime | None, snapshot, now: datetime, thresholds: Thresholds | None = None
+    *, last_seen_at: datetime | None, snapshot, now: datetime, thresholds: Thresholds | None = None,
+    security: dict | None = None,
 ) -> tuple[str, list[dict]]:
     """Return (status, reasons) for one device."""
     t = thresholds or Thresholds.from_settings()
@@ -78,6 +113,7 @@ def evaluate(
             reasons.append(_reason(
                 "ram_high", YELLOW, f"RAM at {ram:.0f}% (yellow at {t.ram_warn:.0f}%)"
             ))
+    reasons += security_reasons(security, t)
 
     # The device's colour is its worst reason (or green if there are none).
     status = max((r["level"] for r in reasons), key=_SEVERITY.__getitem__, default=GREEN)

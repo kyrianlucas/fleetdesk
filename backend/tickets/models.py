@@ -35,6 +35,7 @@ class Ticket(models.Model):
         SOFTWARE = "software", "Software"
         NETWORK = "network", "Network"
         ACCOUNT = "account", "Account / login"
+        SECURITY = "security", "Security"
         OTHER = "other", "Other"
 
     class Source(models.TextChoices):

@@ -41,3 +41,7 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# Holds an embedded PowerShell script: splitting its lines would make it harder to read.
+"fleetdesk_agent/security.py" = ["E501"]

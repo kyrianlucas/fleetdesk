@@ -34,6 +34,7 @@ class Agent:
         sleep: Callable[[float], None] = time.sleep,
         rng: Callable[[], float] = random.random,
         interval: int = DEFAULT_INTERVAL,
+        security: Callable[[], dict] | None = None,
     ):
         # collect/info/sleep/rng can be swapped out in tests, so tests never
         # really wait 30 seconds or depend on the real computer.
@@ -45,6 +46,9 @@ class Agent:
         self.sleep = sleep
         self.rng = rng
         self.interval = interval
+        # Security checks (antivirus, encryption, updates...). Slow, so the caller
+        # passes a cached version that re-checks at most once an hour.
+        self.security = security
 
     # --- steps -------------------------------------------------------------
 
@@ -65,7 +69,10 @@ class Agent:
         return state
 
     def checkin_once(self, state: AgentState) -> None:
-        result = self.client.checkin(state.device_key, self.collect())
+        report = self.collect()
+        if self.security is not None:
+            report["security"] = self.security()
+        result = self.client.checkin(state.device_key, report)
         self._use_server_interval(result)
 
     def backoff_delay(self, failures: int) -> float:

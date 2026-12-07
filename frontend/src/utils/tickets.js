@@ -15,6 +15,7 @@ export const CATEGORY_LABEL = {
   software: 'Software',
   network: 'Network',
   account: 'Account / login',
+  security: 'Security',
   other: 'Other',
 }
 

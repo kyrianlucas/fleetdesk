@@ -37,6 +37,22 @@ After enrolling, the device key is saved (on Windows in
 | 1 | `--once` run failed with a temporary problem (e.g. server down) |
 | 2 | Needs a human: bad enrollment token, revoked device key, damaged state file |
 
+## Security checks
+
+About once an hour the agent also answers the questions an IT team asks about
+every school computer. Anything it can't check is reported as unknown, never
+as a problem.
+
+| Check | Windows | macOS | Linux |
+|---|---|---|---|
+| Antivirus on, definitions up to date | Windows Security Center (any antivirus, not just Defender) | unknown | unknown |
+| Firewall on | `Get-NetFirewallProfile` | Application Firewall | unknown |
+| Disk encrypted | BitLocker (no admin rights needed) | FileVault | LUKS (`lsblk`) |
+| Restart needed for updates | registry | unknown | `/var/run/reboot-required` |
+| Days since last update | `Get-HotFix` | unknown | apt history |
+
+Preview them with `fleetdesk-agent --print`.
+
 ## Simulator (for demos)
 
 The same package includes `fleetdesk-simulate`, which pretends to be up to 50

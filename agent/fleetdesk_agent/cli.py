@@ -16,6 +16,7 @@ from . import __version__
 from .agent import Agent
 from .client import AgentError, ApiClient
 from .collector import collect_snapshot, device_info
+from .security import CachedSecurity, security_info
 from .state import StateError, StateStore, default_state_dir
 
 log = logging.getLogger("fleetdesk_agent")
@@ -75,7 +76,8 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     if args.print_only:
-        print(json.dumps({**device_info(), **collect_snapshot()}, indent=2))
+        report = {**device_info(), **collect_snapshot(), "security": security_info()}
+        print(json.dumps(report, indent=2))
         return 0
 
     if not args.server:
@@ -90,6 +92,7 @@ def main(argv: list[str] | None = None) -> int:
         client=ApiClient(args.server),
         store=StateStore(args.state_dir),
         enrollment_token=args.token,
+        security=CachedSecurity(),  # antivirus, encryption, updates: re-checked hourly
     )
     try:
         ok = agent.run(max_cycles=1 if args.once else None)

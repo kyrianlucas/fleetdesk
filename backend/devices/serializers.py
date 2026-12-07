@@ -1,3 +1,4 @@
+from django.conf import settings
 from rest_framework import serializers
 
 from accounts.models import User
@@ -22,8 +23,26 @@ class EnrollSerializer(serializers.Serializer):
     serial_number = serializers.CharField(max_length=100, required=False, allow_blank=True)
 
 
+class SecurityReportSerializer(serializers.Serializer):
+    """The agent's security checks. Every value may be null = "couldn't check"."""
+
+    antivirus_enabled = serializers.BooleanField(allow_null=True, required=False, default=None)
+    antivirus_up_to_date = serializers.BooleanField(allow_null=True, required=False, default=None)
+    firewall_enabled = serializers.BooleanField(allow_null=True, required=False, default=None)
+    disk_encrypted = serializers.BooleanField(allow_null=True, required=False, default=None)
+    reboot_pending = serializers.BooleanField(allow_null=True, required=False, default=None)
+    days_since_update = serializers.IntegerField(
+        allow_null=True, required=False, default=None, min_value=0, max_value=36500
+    )
+    # The agent also sends when it checked; the server uses its own clock instead.
+    checked_at = serializers.CharField(required=False, write_only=True)
+
+
 class CheckinSerializer(serializers.ModelSerializer):
     """What the agent sends every 30 seconds."""
+
+    # Optional: agents before 0.3 don't send it, and newer ones re-check hourly.
+    security = SecurityReportSerializer(required=False)
 
     class Meta:
         model = HealthSnapshot
@@ -37,6 +56,7 @@ class CheckinSerializer(serializers.ModelSerializer):
             "uptime_seconds",
             "os_version",
             "logged_in_user",
+            "security",
         ]
         extra_kwargs = {"collected_at": {"required": False}}
 
@@ -80,6 +100,18 @@ class DeviceSerializer(serializers.ModelSerializer):
     latest_snapshot = HealthSnapshotSerializer(read_only=True)
     assigned_to = UserSummarySerializer(read_only=True)
     page_url = serializers.CharField(read_only=True)
+    security = serializers.SerializerMethodField()
+
+    def get_security(self, device):
+        """The latest security checks (null if the agent never sent any)."""
+        if device.security is None:
+            return None
+        return {
+            **device.security,
+            "checked_at": device.security_checked_at,
+            # The web app needs the threshold to know when "days since update" is too many.
+            "update_max_days": settings.HEALTH_THRESHOLDS["update_max_days"],
+        }
 
     class Meta:
         model = Device
@@ -98,6 +130,7 @@ class DeviceSerializer(serializers.ModelSerializer):
             "status_reasons",
             "status_changed_at",
             "latest_snapshot",
+            "security",
             *ASSET_FIELDS,
             "page_url",
         ]

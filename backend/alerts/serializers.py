@@ -4,6 +4,7 @@ from .models import AlertIncident, AlertRule
 
 MAX_OFFLINE_HOURS = 24 * 30
 MAX_SUSTAINED_MINUTES = 24 * 60
+MAX_UPDATE_DAYS = 365
 
 
 class AlertRuleSerializer(serializers.ModelSerializer):
@@ -36,6 +37,27 @@ class AlertRuleSerializer(serializers.ModelSerializer):
         metric = attrs.get("metric", getattr(self.instance, "metric", None))
         threshold = attrs.get("threshold", getattr(self.instance, "threshold", None))
         sustained = attrs.get("sustained_minutes", getattr(self.instance, "sustained_minutes", 0))
+
+        if metric in AlertRule.YES_NO_METRICS:
+            # "Antivirus turned off" needs no number: it either is, or it isn't.
+            if sustained:
+                raise serializers.ValidationError(
+                    {"sustained_minutes": "Not used for yes/no security rules."}
+                )
+            attrs["threshold"] = 0
+            return attrs
+        if threshold is None:
+            raise serializers.ValidationError({"threshold": "This rule needs a threshold."})
+        if metric == AlertRule.Metric.UPDATES_OVERDUE:
+            if not 1 <= threshold <= MAX_UPDATE_DAYS:
+                raise serializers.ValidationError(
+                    {"threshold": f"Days must be between 1 and {MAX_UPDATE_DAYS}."}
+                )
+            if sustained:
+                raise serializers.ValidationError(
+                    {"sustained_minutes": "Not used for update rules (the days already say it)."}
+                )
+            return attrs
 
         if metric == AlertRule.Metric.OFFLINE:
             if threshold is not None and not 0 < threshold <= MAX_OFFLINE_HOURS:

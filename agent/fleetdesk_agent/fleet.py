@@ -45,6 +45,31 @@ USERS = ["amy.chen", "leo.park", "dana.jones", "m.garcia", "student", "j.okafor"
          "coach.b", "t.nguyen", "r.silva", "k.brown", "library"]
 GiB = 1024**3
 
+# Security findings an IT team really runs into, on a few specific machines.
+SECURITY_PROBLEMS = {
+    "OFFICE-PC-02": {"antivirus_enabled": False, "antivirus_up_to_date": None},  # AV switched off
+    "TCH-LAPTOP-04": {"disk_encrypted": False},  # laptop with student data, not encrypted
+    "LIB-PC-05": {"reboot_pending": True},
+    "LAB1-PC-08": {"reboot_pending": True},
+    "LAB2-PC-02": {"days_since_update": 47},  # missed weeks of updates
+    "ART-MAC-03": {"firewall_enabled": False},
+}
+
+
+def security_for(hostname: str, platform: str, rng: random.Random) -> dict:
+    """A healthy security picture for this kind of device, plus any planned problem."""
+    known = platform == "windows"  # macOS/Linux: some checks can't be answered (None)
+    security = {
+        "antivirus_enabled": True if known else None,
+        "antivirus_up_to_date": True if known else None,
+        "firewall_enabled": True if platform != "linux" else None,
+        "disk_encrypted": True,
+        "reboot_pending": False if platform != "macos" else None,
+        "days_since_update": rng.randint(1, 20) if platform != "macos" else None,
+    }
+    security.update(SECURITY_PROBLEMS.get(hostname, {}))
+    return security
+
 
 def clamp(value: float) -> float:
     return round(max(0.0, min(100.0, value)), 1)
@@ -68,6 +93,7 @@ class SimDevice:
     started_at: float = 0.0  # when the simulator started this device (seconds)
     boot_time: float = 0.0
     offline_until: float = 0.0
+    security: dict = field(default_factory=dict)
     # Filled in after enrollment:
     device_id: str | None = None
     device_key: str | None = None
@@ -136,6 +162,7 @@ class SimDevice:
             "uptime_seconds": int(max(0, now - self.boot_time)),
             "os_version": self.os_version,
             "logged_in_user": self.user,
+            "security": dict(self.security),
         }
 
 
@@ -147,8 +174,10 @@ def build_fleet(count: int = 50, seed: int = 42, now: float = 0.0) -> list[SimDe
         for number in range(1, size + 1):
             persona = personas.get(number, "normal")
             disk_start = {"disk_full": 94.0, "disk_filling": 86.0}.get(persona, rng.uniform(30, 83))
+            hostname = f"{prefix}-{number:02d}"
             devices.append(SimDevice(
-                hostname=f"{prefix}-{number:02d}",
+                hostname=hostname,
+                security=security_for(hostname, platform, rng),
                 platform=platform,
                 manufacturer=maker,
                 hardware_model=model,
