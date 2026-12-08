@@ -101,7 +101,8 @@ try {
                  "--log-file `"$(Join-Path $DataDir 'agent.log')`""
     $action = New-ScheduledTaskAction -Execute $InstalledExe -Argument $arguments
     $trigger = New-ScheduledTaskTrigger -AtStartup
-    $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+    # The account NAME 'SYSTEM' (Task Scheduler resolves it on every language of Windows).
+    $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet `
         -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
         -StartWhenAvailable `
