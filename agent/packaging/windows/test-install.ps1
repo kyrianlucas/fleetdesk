@@ -90,6 +90,8 @@ try {
     $uninstallCode = $LASTEXITCODE
     Check 'uninstall exits with 0' { $uninstallCode -eq 0 }
     Check 'task removed' { -not (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) }
+    # Found by this test: the one-file exe runs as TWO processes; both must be gone.
+    Check 'no agent process left running' { -not (Get-Process -Name 'fleetdesk-agent' -ErrorAction SilentlyContinue) }
     Check 'program folder removed' { -not (Test-Path $program) }
     Check 'data folder removed' { -not (Test-Path $data) }
     Write-Host 'All install checks passed.'

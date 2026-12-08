@@ -48,6 +48,20 @@ $StateFile = Join-Path $DataDir 'agent-state.json'
 
 function Write-Step([string] $text) { Write-Host "[FleetDesk] $text" }
 
+function Stop-Agent {
+    # Stopping the task is not enough: the one-file exe starts a SECOND copy of itself
+    # that does the real work, and that copy keeps running (and keeps the file locked).
+    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    for ($i = 0; $i -lt 20; $i++) {
+        $running = @(Get-Process -Name 'fleetdesk-agent' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $InstalledExe })
+        if ($running.Count -eq 0) { return }
+        $running | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 500
+    }
+    throw "Could not stop the running agent ($InstalledExe)."
+}
+
 try {
     # --- Checks before changing anything ---------------------------------------
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -67,8 +81,7 @@ try {
     # --- 1. Stop an older copy, then install the exe ------------------------------
     if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
         Write-Step 'Stopping the running agent (update)...'
-        Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-        Start-Sleep -Seconds 2
+        Stop-Agent
     }
     New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
     Copy-Item -Path $ExePath -Destination $InstalledExe -Force

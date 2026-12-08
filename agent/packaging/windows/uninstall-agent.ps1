@@ -16,6 +16,21 @@ $ErrorActionPreference = 'Stop'
 $TaskName = 'FleetDesk Agent'
 $InstallDir = Join-Path $env:ProgramFiles 'FleetDesk'
 $DataDir = Join-Path $env:ProgramData 'FleetDesk'
+$InstalledExe = Join-Path $InstallDir 'fleetdesk-agent.exe'
+
+function Stop-Agent {
+    # Stopping the task is not enough: the one-file exe starts a SECOND copy of itself
+    # that does the real work, and that copy keeps running (and keeps the file locked).
+    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    for ($i = 0; $i -lt 20; $i++) {
+        $running = @(Get-Process -Name 'fleetdesk-agent' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $InstalledExe })
+        if ($running.Count -eq 0) { return }
+        $running | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 500
+    }
+    throw "Could not stop the running agent ($InstalledExe)."
+}
 
 try {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -24,9 +39,11 @@ try {
     if (-not $isAdmin) { throw 'Run this script as administrator.' }
 
     if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
-        Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        Stop-Agent
         Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
         Write-Host "[FleetDesk] Removed the scheduled task '$TaskName'"
+    } else {
+        Stop-Agent  # a copy may still be running even without the task
     }
     # The exe can stay locked for a moment after the task stops.
     for ($try = 1; $try -le 10 -and (Test-Path $InstallDir); $try++) {
