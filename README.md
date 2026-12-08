@@ -6,7 +6,7 @@
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
 ![Django](https://img.shields.io/badge/Django-5.2-092E20?logo=django&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-445-brightgreen)
+![Tests](https://img.shields.io/badge/tests-456-brightgreen)
 
 A small Python agent on every computer reports its health every 30 seconds. A live dashboard shows each device as **green, yellow or red**. When something goes wrong (a disk almost full, a computer offline for a day) FleetDesk **opens a helpdesk ticket by itself**. Teachers and staff can report problems too, even by scanning the **QR code label** on a computer.
 
@@ -188,6 +188,12 @@ fleetdesk-agent --server http://localhost:8000
 
 More in [agent/README.md](agent/README.md) (exit codes, `--print` to preview the data, where the key is stored).
 
+### Deploy the agent to a whole school
+
+For real use, the agent runs as a **background service** that starts at boot as SYSTEM/root and is restarted if it crashes. On Windows it's a single **`fleetdesk-agent.exe` (no Python needed)**, installed by a script that works with **Intune** and **Group Policy**; on macOS and Linux it's a **launchd** / **systemd** service. The config, device key and logs live in a folder only administrators can read, and the enrollment token is deleted once it has been used. Every push tests the real installers on fresh Windows, macOS and Linux machines.
+
+Step-by-step guide: **[docs/deploy-agent.md](docs/deploy-agent.md)**.
+
 ### Demo: 50 simulated devices
 
 To see a busy dashboard without 50 real computers, start the simulator. It uses the **real** enrollment and check-in API, exactly like the agent.
@@ -228,7 +234,7 @@ Stop the simulator with `docker compose --profile demo stop simulator`.
 |---|---|---|
 | Backend | 254 | `docker compose run --rm backend pytest` |
 | Frontend | 100 | `cd frontend; npm install; npm test` |
-| Agent + simulator | 91 | `cd agent; pip install -e ".[dev]"; pytest` |
+| Agent + simulator | 102 | `cd agent; pip install -e ".[dev]"; pytest` |
 
 Every push runs all of them on GitHub Actions, including the agent on **Windows, macOS and Linux**. The tests use fake clocks, fake servers, a fake WebSocket and fake `psutil` data, so they are fast and give the same result every time. A few deliberately use the real machine, to prove the agent really works on each OS.
 
@@ -271,7 +277,7 @@ The project was built in small phases, one commit each: skeleton → users and r
 ## What I'd build next
 
 - **Production deployment:** HTTPS behind a reverse proxy (e.g. Caddy), `DEBUG=False`, a static build of the web app, several ASGI workers. The agent must only ever talk to the server over HTTPS.
-- **Install the agent as a service:** a Windows service (packaged as an MSI for Intune or Group Policy), `launchd` on macOS and `systemd` on Linux, so it starts at boot under a system account.
+- **Signed installers:** an MSI for Windows (code-signed, so SmartScreen and antivirus trust it) and a signed `.pkg` for macOS that bundles Python, so Macs don't need Python installed.
 - **Safer browser sessions:** keep the refresh token in an **httpOnly cookie** instead of `sessionStorage`. That protects it from malicious scripts, and new tabs would stay logged in.
 - **Sign in with the school's accounts** (Microsoft Entra ID or Google Workspace) instead of separate passwords.
 - **Notifications:** email or Teams messages for P1 tickets and SLA breaches.

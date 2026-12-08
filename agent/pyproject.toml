@@ -21,6 +21,11 @@ dev = [
     "ruff>=0.6",
 ]
 
+# Only for building the stand-alone Windows .exe (packaging/windows/build-exe.ps1).
+build = [
+    "pyinstaller>=6",
+]
+
 [project.scripts]
 fleetdesk-agent = "fleetdesk_agent.cli:main"
 fleetdesk-simulate = "fleetdesk_agent.simulator:main"

@@ -37,6 +37,25 @@ After enrolling, the device key is saved (on Windows in
 | 1 | `--once` run failed with a temporary problem (e.g. server down) |
 | 2 | Needs a human: bad enrollment token, revoked device key, damaged state file |
 
+## Run it as a background service
+
+For real use, install it as a service that starts at boot (Windows scheduled task as
+SYSTEM, launchd on macOS, systemd on Linux). See **[docs/deploy-agent.md](../docs/deploy-agent.md)**;
+the installers live in [`packaging/`](packaging/). Options they use:
+
+| Option | What it does |
+|---|---|
+| `--config FILE` | Read `server_url` and `enrollment_token` from a JSON file; the token is deleted from it after enrolling |
+| `--log-file FILE` | Also log to a file (rotated at 1 MB, 3 old copies kept) |
+| `--service` | A revoked key or bad token ends the agent with exit code 0, so the service manager doesn't restart it every minute; it tries again after the next reboot |
+
+Build the stand-alone Windows exe (no Python needed on the PCs):
+
+```powershell
+pip install -e ".[build]"
+.\packaging\windows\build-exe.ps1   # creates dist\fleetdesk-agent.exe
+```
+
 ## Security checks
 
 About once an hour the agent also answers the questions an IT team asks about

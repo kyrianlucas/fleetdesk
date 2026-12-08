@@ -1,0 +1,25 @@
+# systemd unit for the FleetDesk agent (installed by packaging/unix/install-agent.sh).
+[Unit]
+Description=FleetDesk agent: reports this computer's health
+Documentation=https://github.com/kyrianlucas/fleetdesk
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/opt/fleetdesk/venv/bin/fleetdesk-agent --service \
+    --config /etc/fleetdesk/agent.json \
+    --state-dir /var/lib/fleetdesk \
+    --log-file /var/log/fleetdesk/agent.log
+# Restart after a crash, but not after a deliberate stop: in --service mode a
+# revoked key or bad token ends with exit code 0, so it isn't retried every minute.
+Restart=on-failure
+RestartSec=60
+# Runs as root (some security checks need it), with the rest of the system read-only.
+ProtectSystem=strict
+ReadWritePaths=/etc/fleetdesk /var/lib/fleetdesk /var/log/fleetdesk
+ProtectHome=read-only
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

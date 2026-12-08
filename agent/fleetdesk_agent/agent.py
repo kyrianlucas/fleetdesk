@@ -35,6 +35,7 @@ class Agent:
         rng: Callable[[], float] = random.random,
         interval: int = DEFAULT_INTERVAL,
         security: Callable[[], dict] | None = None,
+        on_enrolled: Callable[[], None] | None = None,
     ):
         # collect/info/sleep/rng can be swapped out in tests, so tests never
         # really wait 30 seconds or depend on the real computer.
@@ -49,6 +50,8 @@ class Agent:
         # Security checks (antivirus, encryption, updates...). Slow, so the caller
         # passes a cached version that re-checks at most once an hour.
         self.security = security
+        # Called once, right after a successful enrollment (e.g. to delete the used token).
+        self.on_enrolled = on_enrolled
 
     # --- steps -------------------------------------------------------------
 
@@ -59,13 +62,15 @@ class Agent:
         if not self.enrollment_token:
             raise AgentError(
                 "This computer isn't enrolled yet. Provide an enrollment token "
-                "(FLEETDESK_ENROLLMENT_TOKEN or --token)."
+                "(FLEETDESK_ENROLLMENT_TOKEN, --token, or enrollment_token in --config)."
             )
         result = self.client.enroll(self.enrollment_token, self.info())
         state = AgentState(device_id=result["device_id"], device_key=result["device_key"])
         self.store.save(state)
         self._use_server_interval(result)
         log.info("Enrolled as device %s. Key saved to %s", state.device_id, self.store.path)
+        if self.on_enrolled is not None:
+            self.on_enrolled()
         return state
 
     def checkin_once(self, state: AgentState) -> None:

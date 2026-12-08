@@ -112,3 +112,63 @@ jobs:
 
       - name: Smoke test - print real health data
         run: fleetdesk-agent --print
+
+  install-windows:
+    name: Install as a service (Windows)
+    needs: agent
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: agent
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: agent/pyproject.toml
+
+      - name: Build the stand-alone exe (no Python needed on school PCs)
+        run: |
+          pip install ".[build]"
+          ./packaging/windows/build-exe.ps1
+
+      - name: Install, check, update and uninstall on this fresh Windows VM
+        run: ./packaging/windows/test-install.ps1 -ExePath dist/fleetdesk-agent.exe
+
+      - name: Keep the exe as a download
+        uses: actions/upload-artifact@v7
+        with:
+          name: fleetdesk-agent-windows
+          path: agent/dist/fleetdesk-agent.exe
+
+  install-unix:
+    name: Install as a service (${{ matrix.os }})
+    needs: agent
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Check the shell scripts (shellcheck)
+        if: runner.os == 'Linux'
+        run: shellcheck agent/packaging/unix/*.sh
+
+      - name: Check the launchd file (plutil)
+        if: runner.os == 'macOS'
+        run: plutil -lint agent/packaging/macos/org.fleetdesk.agent.plist
+
+      # sudo keeps this job's Python 3.13 on the PATH (macOS's own python3 is too old).
+      - name: Install, check, update and uninstall on this fresh VM
+        run: sudo env "PATH=$PATH" bash agent/packaging/unix/test-install.sh
