@@ -29,7 +29,9 @@ watch(
 <template>
   <article class="tile" :class="[`tile-${device.status}`, { flash }]">
     <header class="tile-head">
-      <h3 class="tile-host" :title="device.hostname">{{ device.hostname }}</h3>
+      <h3 class="tile-host" :title="device.hostname">
+        <i class="status-dot" :class="`dot-${device.status}`" aria-hidden="true"></i>{{ device.hostname }}
+      </h3>
       <!-- Colour AND text, so it also works for colour-blind users. -->
       <span class="status-pill" :class="`pill-${device.status}`">{{ STATUS_LABEL[device.status] }}</span>
     </header>

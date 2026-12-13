@@ -61,6 +61,26 @@ describe('StatusSummary', () => {
 
     expect(wrapper.emitted('select')[0]).toEqual(['red'])
   })
+
+  it('shows each colour as a share of the fleet in one bar', () => {
+    const wrapper = mount(StatusSummary, {
+      props: { counts: { red: 2, yellow: 0, green: 8, total: 10 } },
+    })
+    expect(wrapper.find('.summary-red').text()).toContain('20% of fleet')
+
+    // Yellow is zero, so the bar only has red and green pieces.
+    const segments = wrapper.findAll('.fleet-bar-seg')
+    expect(segments.map((s) => s.attributes('style'))).toEqual(['width: 20%;', 'width: 80%;'])
+    expect(wrapper.find('.fleet-bar-track').attributes('aria-label')).toBe('80% of devices healthy')
+  })
+
+  it('has no bar when there are no devices yet', () => {
+    const wrapper = mount(StatusSummary, {
+      props: { counts: { red: 0, yellow: 0, green: 0, total: 0 } },
+    })
+    expect(wrapper.find('.fleet-bar').exists()).toBe(false)
+    expect(wrapper.find('.summary-green').text()).toContain('0% of fleet')
+  })
 })
 
 describe('LoginView', () => {
