@@ -177,19 +177,25 @@ const tooltipFlip = computed(() => hovered.value && x(hovered.value.t) > W * 0.6
   --series-1: #2a78d6;
   --series-2: #eb6834;
   --series-3: #1baf7a;
-  --viz-surface: #ffffff;
+  --viz-surface: var(--surface);
+}
+/* Same hues, a step lighter so the lines stand out on the dark card. */
+:global(:root[data-theme='dark']) .viz-root {
+  --series-1: #4f94e8;
+  --series-2: #f07a4a;
+  --series-3: #2cc28c;
 }
 .viz-legend { display: flex; gap: 1rem; font-size: 0.8rem; color: var(--text); margin-bottom: 0.4rem; }
 .viz-legend i, .viz-tooltip i { display: inline-block; width: 10px; height: 10px; border-radius: 2px;
                                 margin-right: 0.35rem; vertical-align: -1px; }
 .viz-frame { position: relative; }
 svg { width: 100%; height: auto; display: block; cursor: crosshair; }
-.viz-grid line { stroke: #eef1f5; stroke-width: 1; }
+.viz-grid line { stroke: var(--surface-3); stroke-width: 1; }
 .viz-axis text, .viz-end-labels text { font-size: 11px; fill: var(--muted); }
 .viz-end-labels text { fill: var(--text); font-weight: 600; }
 .viz-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .viz-dot { stroke: var(--viz-surface); stroke-width: 2; }
-.viz-crosshair { stroke: #98a2b3; stroke-width: 1; stroke-dasharray: 3 3; }
+.viz-crosshair { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
 .viz-tooltip { position: absolute; top: 0; transform: translateX(12px); pointer-events: none;
                background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
                box-shadow: var(--shadow); padding: 0.45rem 0.6rem; font-size: 0.78rem;
