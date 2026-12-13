@@ -73,6 +73,11 @@ try {
     colorScheme: 'light',
   })
   const page = await staffContext.newPage()
+  await page.goto(`${BASE}/login`)
+  await page.locator('.login-card').waitFor()
+  await page.waitForTimeout(300)
+  await shot(page, 'login.png')
+
   await login(page, staff, '/')
   await page.locator('.connection-live').waitFor()
   await page.waitForTimeout(1500)
@@ -82,6 +87,16 @@ try {
   await page.waitForTimeout(500)
   await recordGif(page, 'dashboard.gif', { frames: 24, everyMs: 500 })
   await page.setViewportSize({ width: 1400, height: 900 })
+
+  // The same dashboard in the dark theme (it follows the computer's setting).
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.reload()
+  await page.locator('.connection-live').waitFor()
+  await page.waitForTimeout(1500)
+  await shot(page, 'dashboard-dark.png')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.reload()
+  await page.locator('.connection-live').waitFor()
 
   // SCREENSHOT_DEVICE=OFFICE-PC-02 picks a device; otherwise the first red one.
   const wanted = process.env.SCREENSHOT_DEVICE

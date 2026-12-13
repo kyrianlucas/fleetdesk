@@ -29,7 +29,9 @@ npm run screenshots
 | File | Shows |
 |---|---|
 | `dashboard.gif` | The live dashboard for ~12 seconds (tiles flash on each check-in) |
-| `dashboard.png` | The dashboard with 50 devices, problems first |
+| `login.png` | The sign-in page |
+| `dashboard.png` | The dashboard with 50 devices, problems first, fleet health bar |
+| `dashboard-dark.png` | The same dashboard in the dark theme |
 | `device.png` | A red device: reasons, health history chart, tickets, asset details, QR |
 | `queue.png` | The helpdesk queue with SLA countdowns and automatic tickets |
 | `ticket.png` | A ticket with frozen device health, an internal note and history |

@@ -12,6 +12,7 @@ import PagerBar from '../components/PagerBar.vue'
 import TicketBadges from '../components/TicketBadges.vue'
 import { useAuthStore } from '../stores/auth'
 import { timeAgo } from '../utils/devices'
+import { initials } from '../utils/initials'
 import { personName } from '../utils/tickets'
 
 const auth = useAuthStore()
@@ -117,10 +118,21 @@ function open(ticket) {
 
     <p v-if="error" class="banner banner-error" role="alert">{{ error }}</p>
 
-    <div v-if="loading" class="empty-state">Loading tickets…</div>
+    <div v-if="loading" class="table-wrap" aria-busy="true">
+      <span class="sr-only">Loading tickets…</span>
+      <div class="skeleton-table" aria-hidden="true">
+        <i v-for="n in 6" :key="n" class="skeleton"></i>
+      </div>
+    </div>
     <div v-else-if="tickets.length === 0" class="empty-state">
-      <p v-if="search.trim()">No tickets match “{{ search.trim() }}”.</p>
-      <p v-else-if="auth.isTech">Nothing here: this queue is clear.</p>
+      <template v-if="search.trim()">
+        <span class="empty-icon" aria-hidden="true">🔍</span>
+        <p>No tickets match “{{ search.trim() }}”.</p>
+      </template>
+      <template v-else-if="auth.isTech">
+        <span class="empty-icon" aria-hidden="true">🎉</span>
+        <p><strong>Nothing here: this queue is clear.</strong></p>
+      </template>
       <template v-else>
         <p><strong>You haven't reported any problems yet.</strong></p>
         <p class="muted">Something not working? Click “New ticket”.</p>
@@ -128,41 +140,58 @@ function open(ticket) {
     </div>
 
     <div v-else class="table-wrap">
-    <table class="table">
-      <thead>
-        <tr>
-          <th>Ticket</th>
-          <th>Status</th>
-          <th v-if="auth.isTech">Requester</th>
-          <th>Device</th>
-          <th>Assigned to</th>
-          <th>Opened</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="ticket in tickets"
-          :key="ticket.id"
-          tabindex="0"
-          class="clickable"
-          @click="open(ticket)"
-          @keydown.enter="open(ticket)"
-        >
-          <td>
-            <span class="ref">{{ ticket.reference }}</span>
-            <RouterLink :to="{ name: 'ticket', params: { id: ticket.id } }" class="ticket-title" @click.stop>
-              {{ ticket.title }}
-            </RouterLink>
-            <span v-if="ticket.source === 'automatic'" class="auto-tag" title="Created by a monitoring rule">auto</span>
-          </td>
-          <td><TicketBadges :ticket="ticket" :now="now" /></td>
-          <td v-if="auth.isTech">{{ ticket.requester ? personName(ticket.requester) : 'Monitoring' }}</td>
-          <td>{{ ticket.device_hostname || '—' }}</td>
-          <td>{{ personName(ticket.assignee) }}</td>
-          <td class="muted" :title="ticket.created_at">{{ timeAgo(ticket.created_at, now) }}</td>
-        </tr>
-      </tbody>
-    </table>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Ticket</th>
+            <th>Status</th>
+            <th v-if="auth.isTech">Requester</th>
+            <th>Device</th>
+            <th>Assigned to</th>
+            <th>Opened</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="ticket in tickets"
+            :key="ticket.id"
+            tabindex="0"
+            class="clickable"
+            @click="open(ticket)"
+            @keydown.enter="open(ticket)"
+          >
+            <td>
+              <span class="ref">{{ ticket.reference }}</span>
+              <RouterLink :to="{ name: 'ticket', params: { id: ticket.id } }" class="ticket-title" @click.stop>
+                {{ ticket.title }}
+              </RouterLink>
+              <span v-if="ticket.source === 'automatic'" class="auto-tag" title="Created by a monitoring rule">auto</span>
+            </td>
+            <td><TicketBadges :ticket="ticket" :now="now" /></td>
+            <td v-if="auth.isTech">
+              <span v-if="ticket.requester" class="person">
+                <span class="avatar avatar-sm" aria-hidden="true">{{ initials(personName(ticket.requester)) }}</span>
+                {{ personName(ticket.requester) }}
+              </span>
+              <span v-else class="person muted">
+                <span class="avatar avatar-sm avatar-bot" aria-hidden="true">⚙</span>Monitoring
+              </span>
+            </td>
+            <td>
+              <span v-if="ticket.device_hostname" class="device-chip">{{ ticket.device_hostname }}</span>
+              <span v-else class="muted">—</span>
+            </td>
+            <td>
+              <span v-if="ticket.assignee" class="person">
+                <span class="avatar avatar-sm" aria-hidden="true">{{ initials(personName(ticket.assignee)) }}</span>
+                {{ personName(ticket.assignee) }}
+              </span>
+              <span v-else class="muted">Unassigned</span>
+            </td>
+            <td class="muted" :title="ticket.created_at">{{ timeAgo(ticket.created_at, now) }}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
     <PagerBar v-if="!loading" :page="page" :count="count" @change="page = $event" />
   </section>

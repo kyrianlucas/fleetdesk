@@ -39,24 +39,44 @@ async function submit() {
 
 <template>
   <main class="login">
-    <form class="login-card" @submit.prevent="submit">
-      <div class="login-brand">
-        <span class="logo-dots" aria-hidden="true"><i class="g"></i><i class="y"></i><i class="r"></i></span>
-        <h1>FleetDesk</h1>
-      </div>
-      <p class="muted">IT helpdesk and device monitoring</p>
+    <div class="login-shell">
+      <!-- Left: what FleetDesk is. Hidden on small screens. -->
+      <aside class="login-hero" aria-hidden="true">
+        <div class="login-brand">
+          <span class="logo-mark"><i class="g"></i><i class="y"></i><i class="r"></i></span>
+          <strong>FleetDesk</strong>
+        </div>
+        <div>
+          <p class="hero-title">Every school computer, one glance.</p>
+          <ul class="hero-points">
+            <li><i class="dot-green"></i>Live health for the whole fleet</li>
+            <li><i class="dot-yellow"></i>Warnings before things break</li>
+            <li><i class="dot-red"></i>Tickets opened automatically</li>
+          </ul>
+        </div>
+        <p class="hero-foot">Built for small school IT teams</p>
+      </aside>
 
-      <label for="username">Username</label>
-      <input id="username" v-model="username" autocomplete="username" required autofocus />
+      <form class="login-card" @submit.prevent="submit">
+        <div class="login-brand login-brand-small">
+          <span class="logo-dots" aria-hidden="true"><i class="g"></i><i class="y"></i><i class="r"></i></span>
+          <strong>FleetDesk</strong>
+        </div>
+        <h1 class="login-title">Sign in</h1>
+        <p class="muted login-sub">IT helpdesk and device monitoring</p>
 
-      <label for="password">Password</label>
-      <input id="password" v-model="password" type="password" autocomplete="current-password" required />
+        <label for="username">Username</label>
+        <input id="username" v-model="username" autocomplete="username" required autofocus />
 
-      <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+        <label for="password">Password</label>
+        <input id="password" v-model="password" type="password" autocomplete="current-password" required />
 
-      <button type="submit" class="btn btn-primary" :disabled="busy">
-        {{ busy ? 'Signing in…' : 'Sign in' }}
-      </button>
-    </form>
+        <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+
+        <button type="submit" class="btn btn-primary" :disabled="busy">
+          {{ busy ? 'Signing inâ€¦' : 'Sign in' }}
+        </button>
+      </form>
+    </div>
   </main>
 </template>
